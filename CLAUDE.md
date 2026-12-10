@@ -10,7 +10,7 @@ checks, Windows / macOS / Mobile, Docker, the app's design) and the work per ver
 starting work, tick items off there as they land, and update it when a decision changes.
 
 **Status:** 0.1.0 (Linux and BSD on the command line) is being built. The command line, the
-fetchers, checksum and signature checks and the update itself work; the list holds 40 entries,
+fetchers, checksum and signature checks and the update itself work; the list holds 41 entries,
 each checked against its real server. `docs/list-survey.md` says how the rest of the approved list
 publishes its images; the roadmap's 0.1 section says what's left.
 
@@ -141,6 +141,10 @@ maintainer (a fix there is a separate job in that repository).
   (`openbsd-80-base.pub`, from openbsd.org/80.html); the signature's "verify with" line names the
   key, which must be pinned. Checked with `signify-openbsd` (Debian's name), else a `signify`
   whose usage shows it's OpenBSD's (elsewhere that name can be an unrelated program).
+  **openssl** (OPNsense): `keys` is `{"openssl": [PEM public keys]}`, one per release series; the
+  base64 `.sig` is decoded and checked with `openssl dgst -sha256 -verify`, trying each pinned
+  key. OPNsense's `.pub.sig` files are self-signed (no chain), so a new key is checked against
+  the sources its install docs name (the mirror README, its GitHub changelog) before it's added.
 - **Same file name for two CPU types** (OpenBSD's `cd80.iso` in `amd64/` and `arm64/`):
   `sources.cpu_in_name` saves it as `cd80-amd64.iso`, keeping the published name in
   `Asset.published` for checksum lookups. Decided by the entry's CPU types, not the followed

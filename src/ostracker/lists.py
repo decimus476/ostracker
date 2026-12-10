@@ -112,20 +112,21 @@ def validate_entry(eid, e, keys_dir=None):
         _sources.check_spec(f"{eid}/{ch}", spec)
 
     keys = e.get("keys")
-    if isinstance(keys, dict) and set(keys) == {"signify"}:
-        if not isinstance(keys["signify"], list) or not keys["signify"]:
-            raise ListError(f"{eid}: keys signify is a list of key files")
-        for name in keys["signify"]:
+    if isinstance(keys, dict) and len(keys) == 1 and set(keys) <= {"signify", "openssl"}:
+        (kind, names), = keys.items()
+        if not isinstance(names, list) or not names:
+            raise ListError(f"{eid}: keys {kind} is a list of key files")
+        for name in names:
             path = keys_dir / name
             if path.parent != keys_dir or not path.is_file():
                 raise ListError(f"{eid}: key file {name} isn't in {keys_dir}")
             try:
-                _keys.signify_key(path.read_text(encoding="utf-8"))
+                (_keys.signify_key if kind == "signify" else _keys.openssl_key)(path.read_text(encoding="utf-8"))
             except (OSError, _keys.KeyFileError) as err:
                 raise ListError(f"{eid}: can't read {name}: {err}") from None
     elif keys is not None:
         if not isinstance(keys, dict) or set(keys) != {"file", "fingerprints"}:
-            raise ListError(f"{eid}: keys has file and fingerprints (or signify: key files)")
+            raise ListError(f"{eid}: keys has file and fingerprints (or signify / openssl: key files)")
         path = keys_dir / keys["file"]
         if path.parent != keys_dir or not path.is_file():
             raise ListError(f"{eid}: key file {keys['file']} isn't in {keys_dir}")

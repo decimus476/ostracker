@@ -202,8 +202,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
 - [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-      (done: format, validation, pinned keys checked on load; 40 entries in; still to add: the
-      entries needing openssl and the import-only and MD5-only ones
+      (done: format, validation, pinned keys checked on load; 41 entries in; still to add: OSMC (MD5 only), elementary OS (a link only)
       (see `docs/list-survey.md`), `scripts/format_list.py`)
 - [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
       `settings.json` `folders`; still to do: a command to set a kind's own folder)
@@ -215,8 +214,8 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Sorting files: edition, CPU type, kind of image
 - [ ] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
       (done: checksum files, sqv and gpg, clearsigned files, gpg for formats sqv refuses, tested
-      with real signatures; still to do: Fedora's signed CHECKSUM files in its entry, `openssl`;
-      `signify` for OpenBSD is done)
+      with real signatures; still to do: Fedora's signed CHECKSUM files in its entry;
+      `signify` for OpenBSD and `openssl` for OPNsense are done)
 - [x] Channels, release lines, keep counts, rolling frequency, EOL from endoflife.date
 - [x] `settings.json` and the subcommands (folder, cpu, list, follow, unfollow, keep,
       frequency, explain, update)

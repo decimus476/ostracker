@@ -9,6 +9,7 @@ caught before anything trusts it).
 
     fingerprints(text)   the primary keys' fingerprints in an armored key file, uppercase hex
     signify_key(text)    the key ID of a signify public key file (OpenBSD's openbsd-80-base.pub)
+    openssl_key(text)    the SHA-256 of a PEM public key's DER bytes (OPNsense's OPNsense-26.7.pub)
 """
 import base64
 import hashlib
@@ -117,6 +118,21 @@ def signify_key(text):
     if len(raw) != 42 or raw[:2] != b"Ed":
         raise KeyFileError("not a signify Ed25519 public key")
     return raw[2:10].hex()
+
+
+def openssl_key(text):
+    """A PEM public key file (-----BEGIN PUBLIC KEY-----): the SHA-256 of its key (hex), as
+    `openssl pkey -pubin -outform DER | sha256sum` gives it. Raises KeyFileError if it isn't one."""
+    m = re.fullmatch(r"\s*-----BEGIN PUBLIC KEY-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END PUBLIC KEY-----\s*", text)
+    try:
+        if not m:
+            raise ValueError
+        der = base64.b64decode("".join(m.group(1).split()), validate=True)
+    except ValueError:
+        raise KeyFileError("not a PEM public key file (-----BEGIN PUBLIC KEY-----)") from None
+    if der[:1] != b"\x30":                               # a DER SEQUENCE
+        raise KeyFileError("not a PEM public key file (no key inside)")
+    return hashlib.sha256(der).hexdigest()
 
 
 def normal(fp):

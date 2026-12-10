@@ -15,10 +15,12 @@ message, as Fedora's CHECKSUM files do):
 Signatures are checked against the entry's key file in definitions/keys, never against keys from
 anywhere else: with sqv (Sequoia's small verifier, preferred) or gpg, whichever is installed.
 OpenBSD signs with signify instead (keys "signify": one key file per release), checked with the
-signify program (signify-openbsd on Debian and Ubuntu).
+signify program (signify-openbsd on Debian and Ubuntu); OPNsense with a plain RSA key (keys
+"openssl": a PEM public key per release), checked with openssl.
 Without either the file is kept and noted "not checked"; a signature that is checked and fails
 raises BadSignature, and the caller deletes what it covers.
 """
+import base64
 import re
 import subprocess
 import tempfile
@@ -96,6 +98,8 @@ def verify_signature(data, sig, entry, keys_dir=None):
     and wrong."""
     if "signify" in (entry.get("keys") or {}):
         return _verify_signify(data, sig, entry, keys_dir)
+    if "openssl" in (entry.get("keys") or {}):
+        return _verify_openssl(data, sig, entry, keys_dir)
     keyring = key_file(entry, keys_dir)
     if keyring is None or not keyring.is_file():
         return f"{NOT_CHECKED}: the list has no signing key for {entry.get('name', 'this entry')}"
@@ -166,6 +170,33 @@ def _verify_signify(data, sig, entry, keys_dir=None):
                 return "ok"
             errors.append((r.stderr or r.stdout).strip()[-300:])
     raise BadSignature(f"bad signature on {Path(data).name}: {'; '.join(errors)}")
+
+
+def _verify_openssl(data, sig, entry, keys_dir=None):
+    """An RSA signature over SHA-256, base64 (OPNsense's .sig files) or raw, against each of the
+    entry's pinned public keys: `openssl dgst -sha256 -verify KEY -signature SIG DATA`."""
+    if sig is None:
+        raise BadSignature("openssl signatures sit in a file of their own; the list says inline")
+    raw = Path(sig).read_bytes()
+    try:
+        raw = base64.b64decode(b"".join(raw.split()), validate=True)
+    except ValueError:
+        pass                                             # not base64: a raw signature already
+    prog = _programs.find_program("openssl")
+    if not prog:
+        return f"{NOT_CHECKED}: install openssl to check {entry.get('name', 'this entry')}'s signatures"
+    errors = []
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = Path(tmp) / "signature.bin"
+        binary.write_bytes(raw)
+        for name in entry["keys"]["openssl"]:
+            key = Path(keys_dir or _lists.KEYS_DIR) / name
+            r = subprocess.run([prog, "dgst", "-sha256", "-verify", str(key), "-signature", str(binary), str(data)],
+                               capture_output=True, text=True, env=_programs.child_env())
+            if r.returncode == 0:
+                return "ok"
+            errors.append(name)
+    raise BadSignature(f"bad signature on {Path(data).name}: it doesn't verify with {', '.join(errors)}")
 
 
 _SQV_FORM = {}

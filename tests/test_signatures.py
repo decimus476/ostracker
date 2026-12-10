@@ -214,6 +214,63 @@ class Signify(unittest.TestCase):
                                                keys_dir=self.keys).startswith("not checked"))
 
 
+OPENSSL = shutil.which("openssl")
+
+
+@unittest.skipUnless(OPENSSL, "openssl isn't installed")
+class OpenSSL(unittest.TestCase):
+    """OPNsense's way: an RSA key per release, a base64 signature over the checksum file."""
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.keys = self.tmp / "keys"
+        self.keys.mkdir()
+        for name in ("old", "new", "stranger"):
+            sec = self.tmp / f"{name}.sec"
+            subprocess.run([OPENSSL, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(sec)],
+                           check=True, capture_output=True)
+            subprocess.run([OPENSSL, "pkey", "-in", str(sec), "-pubout", "-out", str(self.keys / f"{name}.pub")],
+                           check=True, capture_output=True)
+        self.sums = self.tmp / "OPNsense-26.7-checksums-amd64.sha256"
+        self.sums.write_text(f"SHA256 (OPNsense-26.7-vga-amd64.img.bz2) = {'ab' * 32}\n")
+        self.entry = {"name": "Test", "keys": {"openssl": ["new.pub", "old.pub"]}}
+
+    def sign(self, key, data=None, armor=True):
+        raw = subprocess.run([OPENSSL, "dgst", "-sha256", "-sign", str(self.tmp / f"{key}.sec"), str(data or self.sums)],
+                             check=True, capture_output=True).stdout
+        sig = self.tmp / "sums.sig"
+        import base64
+        sig.write_bytes(base64.encodebytes(raw) if armor else raw)
+        return sig
+
+    def test_key_file(self):
+        der = subprocess.run([OPENSSL, "pkey", "-pubin", "-in", str(self.keys / "new.pub"), "-outform", "DER"],
+                             check=True, capture_output=True).stdout
+        import hashlib
+        self.assertEqual(T.openssl_key((self.keys / "new.pub").read_text()), hashlib.sha256(der).hexdigest())
+        with self.assertRaises(T.KeyFileError):
+            T.openssl_key("-----BEGIN PGP PUBLIC KEY BLOCK-----\nxyz\n")
+
+    def test_good_with_any_pinned_key(self):
+        for key in ("new", "old"):
+            self.assertEqual(T.verify_signature(self.sums, self.sign(key), self.entry, keys_dir=self.keys), "ok")
+        self.assertEqual(T.verify_signature(self.sums, self.sign("new", armor=False), self.entry, keys_dir=self.keys), "ok")
+
+    def test_bad(self):
+        with self.assertRaises(T.BadSignature):
+            T.verify_signature(self.sums, self.sign("stranger"), self.entry, keys_dir=self.keys)
+        sig = self.sign("new")
+        self.sums.write_text(self.sums.read_text().replace("vga", "evil"))
+        with self.assertRaises(T.BadSignature):
+            T.verify_signature(self.sums, sig, self.entry, keys_dir=self.keys)
+
+    def test_no_openssl(self):
+        with mock.patch.object(PROGRAMS, "find_program", lambda n: None):
+            self.assertTrue(T.verify_signature(self.sums, self.sign("new"), self.entry,
+                                               keys_dir=self.keys).startswith("not checked"))
+
+
 @unittest.skipUnless(os.environ.get("OSTRACKER_ONLINE"), "goes online: set OSTRACKER_ONLINE=1")
 class DebianOnline(unittest.TestCase):
     """Debian's real SHA256SUMS and its signature, checked with the key file in the list."""

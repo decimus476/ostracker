@@ -2122,6 +2122,64 @@
       },
       "why": "SHA256.sig is signify-signed with the checksums inside; a new key each release, as given on https://www.openbsd.org/80.html and 79.html. Each release needs its key added here.",
       "eol": "openbsd"
+    },
+    "opnsense": {
+      "name": "OPNsense",
+      "kind": "bsd",
+      "section": "appliances",
+      "home": "https://opnsense.org/",
+      "keys": {
+        "openssl": [
+          "OPNsense-26.7.pub"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "vga",
+          "name": "USB installer (VGA)",
+          "kind": "installer",
+          "match": "^OPNsense-[\\d.]+-vga-amd64\\.img\\.bz2$",
+          "main": true
+        },
+        {
+          "id": "dvd",
+          "name": "DVD installer",
+          "kind": "installer",
+          "match": "^OPNsense-[\\d.]+-dvd-amd64\\.iso\\.bz2$"
+        },
+        {
+          "id": "serial",
+          "name": "USB installer (serial console)",
+          "kind": "installer",
+          "match": "^OPNsense-[\\d.]+-serial-amd64\\.img\\.bz2$"
+        },
+        {
+          "id": "nano",
+          "name": "Nano (ready-made image for small devices)",
+          "kind": "board",
+          "match": "^OPNsense-[\\d.]+-nano-amd64\\.img\\.bz2$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://pkg.opnsense.org/releases/26.7/",
+              "match": "^OPNsense-([\\d.]+)-(?:dvd|vga|serial|nano)-amd64\\.",
+              "from": "files"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "checksums": "OPNsense-{version}-checksums-amd64.sha256",
+          "signature": "OPNsense-{version}-checksums-amd64.sha256.sig"
+        }
+      },
+      "why": "Each release series has its own RSA key; the checksum file's .sig is checked with openssl. OPNsense-26.7.pub as in pkg.opnsense.org/releases/mirror/README, the 26.7 announcement in github.com/opnsense/changelog and the release folder (all the same key). The .pub.sig files are self-signed, so each new series needs its key and folder added here.",
+      "eol": "opnsense"
     }
   }
 }

@@ -55,4 +55,3 @@ doesn't, so OS Tracker splits them into text plus a detached signature first.
 | NetBSD | cdn.netbsd.org | folders `NetBSD-11.1/` | MD5 / SHA512 in `images/` | none | 11.1, 10.x | mirror |
 | DragonFly BSD | mirror-master.dragonflybsd.org | name `6.4.2` | md5.txt | none | **2025-05-09** | left out: fails the 1-year rule |
 | GhostBSD | download.ghostbsd.org | name `26.3.R15.1p6` | `<file>.sha256` | none | 26.3 | file versions + per-file |
-| OPNsense | pkg.opnsense.org/releases | folders `26.1/` | `-checksums-amd64.sha256` | `.sig` (openssl), key `OPNsense-26.1.pub` | 26.1.6 | mirror + openssl |
