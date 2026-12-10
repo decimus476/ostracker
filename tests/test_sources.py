@@ -37,7 +37,7 @@ class Sources(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        self.server.files, self.server.requests = {}, []
+        self.server.files, self.server.requests, self.server.redirects = {}, [], {}
         for p in (mock.patch.dict(os.environ, {"no_proxy": "127.0.0.1"}), mock.patch("builtins.print")):
             p.start()
             self.addCleanup(p.stop)
@@ -190,6 +190,45 @@ class Sources(unittest.TestCase):
         (testing,) = T.fetch_libreelec("l", e, "testing", spec, T.Want(["x86-64"]))
         self.assertEqual((stable.version, testing.version), ("12.2.1", "12.95.1"))
         self.assertEqual([a.url for a in stable.assets], ["https://releases.example/LibreELEC-Generic.x86_64-12.2.1.img.gz"])
+
+    def test_redirect(self):
+        # The "latest" links redirect to the build; a linked image without its .sha256 isn't kept
+        b = "/releases/26.05/nixos-26.05.15807.1a67/"
+        for ed in ("minimal", "gnome"):
+            self.server.redirects[f"/nixos-26.05/latest-{ed}-x86_64.iso"] = f"{self.base}{b}nixos-{ed}-26.05.15807.1a67-x86_64.iso"
+        self.serve(b + "nixos-minimal-26.05.15807.1a67-x86_64.iso", b + "nixos-gnome-26.05.15807.1a67-x86_64.iso", body=b"iso" * 3)
+        self.server.files[b + "nixos-minimal-26.05.15807.1a67-x86_64.iso.sha256"] = \
+            f"{H}  nixos-minimal-26.05.15807.1a67-x86_64.iso\n".encode()
+        spec = {"latest": self.base + "/nixos-{line}/latest-{edition}-{cpu}.iso", "lines": ["26.05", "25.11"],
+                "version": r"/nixos-([\d.]+\.[0-9a-f]+)/[^/]+$", "checksums": "{file}.sha256"}
+        e = self.entry(spec, [{"id": "minimal", "match": "^nixos-minimal-"}, {"id": "gnome", "match": "^nixos-gnome-"}],
+                       {"x86-64": "x86_64"})
+        (r,) = T.fetch_redirect("n", e, "stable", spec, T.Want(["x86-64"]))      # 25.11: no links at all
+        (a,) = r.assets
+        self.assertEqual((r.line, r.version, a.name, a.size, a.digest),
+                         ("26.05", "26.05.15807.1a67", "nixos-minimal-26.05.15807.1a67-x86_64.iso", 9, "sha256:" + H))
+        self.server.files[b + "nixos-minimal-26.05.15807.1a67-x86_64.iso.sha256"] = f"{H}  other.iso\n".encode()
+        with self.assertRaises(T.SourceError):
+            T.fetch_redirect("n", e, "stable", spec, T.Want(["x86-64"]))
+
+    def test_gentoo_builds_per_cpu(self):
+        self.server.files["/amd64/latest-iso.txt"] = (
+            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n# Latest as of today\n"
+            "20261206T170153Z/install-amd64-minimal-20261206T170153Z.iso 1052\n"
+            "20261206T170153Z/livegui-amd64-20261206T170153Z.iso 4509\n-----BEGIN PGP SIGNATURE-----\nxyz\n").encode()
+        self.server.files["/arm64/latest-iso.txt"] = b"20261206T234605Z/install-arm64-minimal-20261206T234605Z.iso 867\n"
+        spec = {"pointer": self.base + "/{cpu}/latest-iso.txt"}
+        e = self.entry(spec, [{"id": "minimal", "match": "^install-"}, {"id": "livegui", "match": "^livegui-"}],
+                       {"x86-64": "amd64", "arm64": "arm64"})
+        (r,) = T.fetch_gentoo("g", e, "rolling", spec, T.Want(["x86-64", "arm64"]))
+        self.assertEqual((r.version, r.line), ("20261206T234605Z", "rolling"))       # the newest build
+        self.assertEqual(sorted((a.edition, a.cpu, a.version, a.size) for a in r.assets),
+                         [("livegui", "x86-64", "20261206T170153Z", 4509), ("minimal", "arm64", "20261206T234605Z", 867),
+                          ("minimal", "x86-64", "20261206T170153Z", 1052)])
+        a = next(a for a in r.assets if a.cpu == "arm64")
+        self.assertEqual((a.url, a.checksums, a.signs),
+                         (self.base + "/arm64/20261206T234605Z/install-arm64-minimal-20261206T234605Z.iso",
+                          self.base + "/arm64/20261206T234605Z/install-arm64-minimal-20261206T234605Z.iso.sha256", "inline"))
 
 
 class PerFileHash(unittest.TestCase):

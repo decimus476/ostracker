@@ -19,6 +19,8 @@ Sources:
     alpine     Alpine's latest-releases.yaml, per branch
     tails      Tails' latest.json
     libreelec  LibreELEC's releases.json (an image per device)
+    gentoo     Gentoo's latest-iso.txt per CPU type (its weekly builds), a clearsigned .sha256 per image
+    redirect   a "latest" link per line, edition and CPU type, whose target names the version (NixOS)
 """
 import re
 import urllib.error
@@ -499,8 +501,97 @@ def fetch_libreelec(eid, entry, channel, spec, want):
     return [best] if best else []
 
 
+# --------------------------------------------------------------------------
+# redirect: a "latest" link per release line, edition and CPU type that redirects to the image
+#   "latest":   "https://channels.nixos.org/nixos-{line}/latest-nixos-{edition}-{cpu}-linux.iso"
+#   "version":  a pattern whose first group, in the target link, is the version
+#   "checksums": "{file}.sha256", beside the target (a 404 there: the image isn't kept)
+#   "lines":    optional; without it, the release lines endoflife.date knows (the entry's "eol")
+# --------------------------------------------------------------------------
+def _redirect_lines(entry, spec):
+    if spec.get("lines"):
+        return list(spec["lines"])
+    own = entry.get("eol")
+    if isinstance(own, dict):
+        names = list(own)
+    else:
+        names = [str(r.get("name")) for r in (_eol.product_releases(own) or []) if r.get("name")] if own else []
+    if not names:
+        raise SourceError("no release lines: endoflife.date can't be reached and the list gives none")
+    return sorted(names, key=version_key, reverse=True)[:4]
+
+
+def fetch_redirect(eid, entry, channel, spec, want):
+    out = []
+    for line in _redirect_lines(entry, spec):
+        if not want.supported(line, line):
+            continue
+        assets, version = [], None
+        for ed in entry["editions"]:
+            for cpu in want.cpus:
+                src = _src_cpu(entry, cpu)
+                if not src:
+                    continue
+                latest = _fill(spec["latest"], line=line, edition=ed["id"], cpu=src)
+                try:
+                    url, size = _net.resolve(latest)
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:
+                        continue
+                    raise
+                name = url.rsplit("/", 1)[-1]
+                m = re.search(spec["version"], url)
+                if url.split(":", 1)[0] != latest.split(":", 1)[0] or not m or _sorting.edition_of(entry, name) is not ed:
+                    raise SourceError(f"{line} {ed['id']} {cpu}: unexpected link {url}")
+                sums_url = urllib.parse.urljoin(url, _fill(spec["checksums"], file=name))
+                try:
+                    text = _net.get_text(sums_url)
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:                # linked but not published (NixOS's gnome)
+                        continue
+                    raise
+                sha = re.match(r"\s*([0-9a-f]{64})\s+\*?(\S+)", text)
+                if not sha or sha.group(2) != name:
+                    raise SourceError(f"{sums_url}: not a SHA-256 for {name}")
+                version = version or m.group(1)
+                assets.append(_model.Asset(name, url, size=size, digest="sha256:" + sha.group(1), sig=sha.group(1),
+                                           edition=ed["id"], cpu=cpu, kind=ed["kind"], version=m.group(1)))
+        if assets:
+            key = version + ":" + ",".join(sorted(a.sig for a in assets))
+            out.append(_model.Release(version, key, assets, line=line, channel=channel))
+    return out
+
+
+# --------------------------------------------------------------------------
+# gentoo: each CPU type's latest-iso.txt names its newest images ("<build>/<file> <size>"); each
+#   image has a clearsigned <file>.sha256 beside it. CPU types are built in different weeks, so
+#   an Asset's own version says which build it's from; the Release's version is the newest.
+#   "pointer": "https://distfiles.gentoo.org/releases/{cpu}/autobuilds/latest-iso.txt"
+# --------------------------------------------------------------------------
+def fetch_gentoo(eid, entry, channel, spec, want):
+    assets = []
+    for cpu in want.cpus:
+        src = _src_cpu(entry, cpu)
+        if not src:
+            continue
+        url = _fill(spec["pointer"], cpu=src)
+        for m in re.finditer(r"^([0-9A-Za-z]+)/([^\s/]+) (\d+)$", _net.get_text(url), re.M):
+            build, name, size = m.groups()
+            ed = _sorting.edition_of(entry, name)
+            if ed is None:
+                continue
+            file_url = urllib.parse.urljoin(url, f"{build}/{name}")
+            assets.append(_model.Asset(name, file_url, size=int(size), edition=ed["id"], cpu=cpu, kind=ed["kind"],
+                                       checksums=file_url + ".sha256", signs="inline", folder=build, version=build))
+    if not assets:
+        return []
+    version = max((a.version for a in assets), key=version_key)
+    return [_model.Release(version, ",".join(sorted(a.name for a in assets)), assets, line=channel, channel=channel)]
+
+
 FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora,
-            "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec}
+            "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec,
+            "gentoo": fetch_gentoo, "redirect": fetch_redirect}
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
@@ -511,6 +602,8 @@ SPEC_KEYS = {
     "alpine": ({"index"}, set()),
     "tails": ({"feed"}, set()),
     "libreelec": ({"feed"}, set()),
+    "gentoo": ({"pointer"}, set()),
+    "redirect": ({"latest", "version", "checksums"}, {"lines"}),
 }
 
 
@@ -521,7 +614,7 @@ def check_spec(where, spec):
     if not required <= keys or keys - required - optional:
         raise _lists.ListError(f"{where}: {spec['source']} needs {sorted(required)}"
                                + (f" and may have {sorted(optional)}" if optional else ""))
-    for key in ("feed", "mirror", "index"):
+    for key in ("feed", "mirror", "index", "latest", "pointer"):
         if key in spec:
             _lists._https(f"{where}: {key}", spec[key])
     if spec["source"] == "mirror":
@@ -566,4 +659,4 @@ def _check_files_regex(where, pattern):
     _lists._check_regex(f"{where}: files", pattern)
 
 
-from . import keys as _keys, lists as _lists, model as _model, net as _net, sorting as _sorting  # noqa: E402,F401  (used inside functions; imported last)
+from . import eol as _eol, keys as _keys, lists as _lists, model as _model, net as _net, sorting as _sorting  # noqa: E402,F401  (used inside functions; imported last)

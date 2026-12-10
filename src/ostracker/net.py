@@ -39,7 +39,7 @@ def _is_github_api(url):
     return parts.scheme == "https" and (parts.hostname or "").lower() == "api.github.com"
 
 
-def http_open(url, retries=2, timeout=20, plain_ua=False, extra_headers=None):
+def http_open(url, retries=2, timeout=20, plain_ua=False, extra_headers=None, method="GET"):
     """Open a URL with the right headers for the site, retrying once on network errors.
     Errors that a retry can't fix (401/403/404/416) are raised straight away."""
     headers = {"User-Agent": _common.UA}
@@ -54,12 +54,12 @@ def http_open(url, retries=2, timeout=20, plain_ua=False, extra_headers=None):
     headers.update(extra_headers or {})
     last = None
     for attempt in range(retries):
-        said = f"GET {url}" + (f" (retry {attempt})" if attempt else "")
+        said = f"{method} {url}" + (f" (retry {attempt})" if attempt else "")
         _logs.LOG.debug(said)
         if VERBOSE["on"]:
             print("    " + said, flush=True)
         try:
-            req = urllib.request.Request(url, headers=headers)
+            req = urllib.request.Request(url, headers=headers, method=method)
             if github_api and token:
                 # The token goes to GitHub's API only: judged by the real host name (a link like
                 # https://api.github.com.example.org/ doesn't get it). It's an "unredirected"
@@ -99,6 +99,13 @@ def get_json(url):
         hint = f' ("{title.group(1).decode("utf-8", "replace").strip()}")' if title else ""
         raise RuntimeError(f"{urllib.parse.urlsplit(url).netloc} sent a web page{hint} instead of "
                            f"release data: the site may be blocking scripts or be down") from None
+
+
+def resolve(url):
+    """Where a link ends up after its redirects, and that file's size (0 if not given): a HEAD
+    request, so a "latest" link to a large image isn't downloaded."""
+    with http_open(url, method="HEAD") as r:
+        return r.geturl(), int(r.headers.get("Content-Length") or 0)
 
 
 def get_text(url):

@@ -34,8 +34,6 @@ doesn't, so OS Tracker splits them into text plus a detached signature first.
 | Zorin OS (Core) | mirrors (ibiblio) | folder `18/`, name `18.2` | on a help page only | none | 18.2 | page checksums (accepted, noted as its weak point) |
 | elementary OS | download page, links with a time token | name | **none found** | none | 8.1 (Feb 2026) | import only (link to its page), 0.5.0 |
 | MX Linux | SourceForge `/Final/<edition>/` | name `MX-25.3` | `<file>.sha256` | `.sha256.asc` | 25.3 | sourceforge + per-file |
-| NixOS | channels.nixos.org `latest-...` | redirect target | `<file>.sha256` | none | 25.11 | redirect |
-| Gentoo | distfiles.gentoo.org autobuilds | `latest-iso.txt` (clearsigned) | `.iso.DIGESTS` | clearsigned | 2026-12-06 | pointer file |
 | Void Linux | repo-default.voidlinux.org/live | folder `20250401/` | sha256sum.txt | sha256sum.sig (signify) | **2025-04-01** | left out: fails the 1-year rule |
 | Rocky Linux | download.rockylinux.org | folders `10.3/` | CHECKSUM | CHECKSUM.asc | 10.3 | mirror |
 | AlmaLinux | repo.almalinux.org | folders | CHECKSUM | clearsigned | 10.3 | mirror (clearsigned) |

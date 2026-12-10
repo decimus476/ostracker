@@ -165,7 +165,7 @@ def cmd_explain(args, settings):
             need = {a.name for a in _process.todo(p, r, wanted)}
             for a in wanted:
                 check = "checksum " + ("from the feed" if not a.checksums else "file")
-                check += ", signature" if a.signature else ", no signature"
+                check += ", signature" if a.signature or (a.checksums and a.signs == "inline") else ", no signature"
                 state = "download" if a.name in need else "have"
                 print(f"    [{state:<8}] {a.name}  ({a.edition}, {a.cpu}, {_human(a.size)}; {check})")
             if not wanted:

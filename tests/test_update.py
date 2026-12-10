@@ -23,13 +23,23 @@ from ostracker import tracker as T  # noqa: E402
 
 
 class Mirror(BaseHTTPRequestHandler):
-    """Serves server.files ({path: bytes}); a folder path lists the names below it."""
+    """Serves server.files ({path: bytes}); a folder path lists the names below it.
+    server.redirects ({path: link}, optional) answers with a redirect."""
     def log_message(self, *args):
         pass
 
-    def do_GET(self):
+    def do_HEAD(self):
+        self.do_GET(head=True)
+
+    def do_GET(self, head=False):
         files = self.server.files
         self.server.requests.append(self.path)
+        if self.path in getattr(self.server, "redirects", {}):
+            self.send_response(302)
+            self.send_header("Location", self.server.redirects[self.path])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path in files:
             body, ctype = files[self.path], "application/octet-stream"
         elif self.path.endswith("/") and any(p.startswith(self.path) for p in files):
@@ -45,7 +55,8 @@ class Mirror(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if not head:
+            self.wfile.write(body)
 
 
 def image(version):

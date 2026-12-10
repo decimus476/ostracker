@@ -1696,6 +1696,79 @@
         }
       },
       "why": "releases.json gives each image's SHA-256 (no signatures). Images numbered x.9y are test builds of the next version (testing). The Raspberry Pi 2/3 image is 32-bit ARM (CPU type other: hoarding only)."
+    },
+    "nixos": {
+      "name": "NixOS",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://nixos.org/",
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64"
+      },
+      "editions": [
+        {
+          "id": "graphical",
+          "name": "Graphical",
+          "kind": "live",
+          "match": "^nixos-graphical-[\\d.]+\\.[0-9a-f]+-[a-z0-9_]+-linux\\.iso$",
+          "main": true
+        },
+        {
+          "id": "minimal",
+          "name": "Minimal",
+          "kind": "netinst",
+          "match": "^nixos-minimal-[\\d.]+\\.[0-9a-f]+-[a-z0-9_]+-linux\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "redirect",
+          "latest": "https://channels.nixos.org/nixos-{line}/latest-nixos-{edition}-{cpu}-linux.iso",
+          "version": "/nixos-(\\d+\\.\\d+\\.\\d+\\.[0-9a-f]+)/[^/]+$",
+          "checksums": "{file}.sha256"
+        }
+      },
+      "why": "Each channel's latest-... link redirects to the newest build on releases.nixos.org, with a .sha256 beside it. NixOS signs nothing. Builds are numbered by channel commit (26.05.15807.1a679097240b); the release lines come from endoflife.date.",
+      "eol": "nixos"
+    },
+    "gentoo": {
+      "name": "Gentoo",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.gentoo.org/",
+      "keys": {
+        "file": "gentoo.asc",
+        "fingerprints": [
+          "13EBBDBEDE7A12775DFDB1BABB572E0E2D182910"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64",
+        "arm64": "arm64"
+      },
+      "editions": [
+        {
+          "id": "minimal",
+          "name": "Minimal installation CD",
+          "kind": "netinst",
+          "match": "^install-[a-z0-9]+-minimal-\\d{8}T\\d{6}Z\\.iso$",
+          "main": true
+        },
+        {
+          "id": "livegui",
+          "name": "LiveGUI (KDE Plasma)",
+          "kind": "live",
+          "match": "^livegui-[a-z0-9]+-\\d{8}T\\d{6}Z\\.iso$"
+        }
+      ],
+      "channels": {
+        "rolling": {
+          "source": "gentoo",
+          "pointer": "https://distfiles.gentoo.org/releases/{cpu}/autobuilds/latest-iso.txt"
+        }
+      },
+      "why": "Weekly builds; latest-iso.txt per CPU type names the newest, and each image has a .sha256 clearsigned by the Automated Weekly Release Key (signing subkey 534E4209AB49EEE1C19D96162C44695DB9F6043D). Key from https://qa-reports.gentoo.org/output/service-keys.gpg, fingerprint as on https://www.gentoo.org/downloads/signatures/."
     }
   }
 }
