@@ -10,7 +10,7 @@ checks, Windows / macOS / Mobile, Docker, the app's design) and the work per ver
 starting work, tick items off there as they land, and update it when a decision changes.
 
 **Status:** 0.1.0 (Linux and BSD on the command line) is being built. The command line, the
-fetchers, checksum and signature checks and the update itself work; the list holds 38 entries,
+fetchers, checksum and signature checks and the update itself work; the list holds 39 entries,
 each checked against its real server. `docs/list-survey.md` says how the rest of the approved list
 publishes its images; the roadmap's 0.1 section says what's left.
 

@@ -202,7 +202,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
 - [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-      (done: format, validation, pinned keys checked on load; 38 entries in; still to add: the
+      (done: format, validation, pinned keys checked on load; 39 entries in; still to add: the
       entries needing page fetchers, signify and openssl
       (see `docs/list-survey.md`), `scripts/format_list.py`)
 - [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
@@ -280,7 +280,7 @@ Server, Bazzite, openSUSE Aeon.
 | EndeavourOS | stable | sha512 + GPG | |
 | CachyOS | rolling (monthly ISOs) | sha256 + GPG | check |
 | Pop!_OS | stable | sha256 | check: signature |
-| Zorin OS | stable | sha256 | Core edition only (Pro is paid); checksums only on a help page (read from it: the health check catches a redesign) |
+| Zorin OS | stable | sha256 | Core (the default), Lite and Education; not Pro (paid); checksums: the mirrors' SHA256SUMS.txt (matches the help page; unsigned) |
 | elementary OS | stable | none published | import only, like Windows: a link to its download page (0.5.0) |
 | MX Linux | stable | sha256 + GPG | SourceForge |
 | NixOS | stable, rolling (unstable) | sha256 | no signature |

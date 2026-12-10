@@ -2012,6 +2012,60 @@
         }
       },
       "why": "The home page links the newest version's files on memtest.org (GitHub releases carry no files); sha256sum.txt in the version's folder names them with the folder (v9.10/...). Nothing is signed. The page links no arm64 builds, so only x86-64 is followed."
+    },
+    "zorin": {
+      "name": "Zorin OS",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://zorin.com/os/",
+      "cpu": {
+        "x86-64": "64-bit"
+      },
+      "editions": [
+        {
+          "id": "core",
+          "name": "Core",
+          "kind": "live",
+          "match": "^Zorin-OS-[\\d.]+-Core-64-bit(?:-r\\d+)?\\.iso$",
+          "main": true
+        },
+        {
+          "id": "lite",
+          "name": "Lite",
+          "kind": "live",
+          "match": "^Zorin-OS-[\\d.]+-Lite-64-bit(?:-r\\d+)?\\.iso$"
+        },
+        {
+          "id": "education",
+          "name": "Education",
+          "kind": "live",
+          "match": "^Zorin-OS-[\\d.]+-Education-64-bit(?:-r\\d+)?\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://distro.ibiblio.org/zorinos/18/",
+              "match": "^Zorin-OS-([\\d.]+)-(?:Core|Lite|Education)-64-bit(?:-r\\d+)?\\.iso$",
+              "from": "files"
+            },
+            {
+              "index": "https://distro.ibiblio.org/zorinos/17/",
+              "match": "^Zorin-OS-([\\d.]+)-(?:Core|Lite|Education)-64-bit(?:-r\\d+)?\\.iso$",
+              "from": "files"
+            }
+          ],
+          "line": "^(\\d+)",
+          "checksums": "SHA256SUMS.txt"
+        }
+      },
+      "why": "Zorin's download pages link this mirror (and others). Its SHA256SUMS.txt matches the help page's hashes (https://help.zorin.com/docs/getting-started/check-the-integrity-of-your-copy-of-zorin-os/); nothing is signed. Respins add -r1, -r2. Support dates from https://zorin.com/os/details/. A new major version needs its folder added to versions.",
+      "eol": {
+        "18": "2029-06-01",
+        "17": "2027-06-01"
+      }
     }
   }
 }

@@ -31,7 +31,6 @@ doesn't, so OS Tracker splits them into text plus a detached signature first.
 | Manjaro | download page links (download.manjaro.org) | folders per edition and version | `<file>.sha256` | `<file>.sig` (the ISO) | 26.1.0 (Aug 2026) | page links + per-file |
 | EndeavourOS | a mirror it lists | name (`Titan-Nova-2026.08.15`) | `<file>.sha512sum` | `<file>.sig` | 2026-08-15 | file versions + per-file |
 | CachyOS | download page links (iso.cachyos.org) | folder `261123/` | `<file>.sha256` | `<file>.sig` | 2026-11-23 | page links + per-file |
-| Zorin OS (Core) | mirrors (ibiblio) | folder `18/`, name `18.2` | on a help page only | none | 18.2 | page checksums (accepted, noted as its weak point) |
 | elementary OS | download page, links with a time token | name | **none found** | none | 8.1 (Feb 2026) | import only (link to its page), 0.5.0 |
 | Void Linux | repo-default.voidlinux.org/live | folder `20250401/` | sha256sum.txt | sha256sum.sig (signify) | **2025-04-01** | left out: fails the 1-year rule |
 | Rocky Linux | download.rockylinux.org | folders `10.3/` | CHECKSUM | CHECKSUM.asc | 10.3 | mirror |
