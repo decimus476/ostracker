@@ -29,8 +29,8 @@ maintainer (a fix there is a separate job in that repository).
 | `ostracker.py` | Launch file: puts `src/` on the path and starts `ostracker.cli.main`. |
 | `src/ostracker/__init__.py` | `__version__`, the one place the version is set. |
 | `src/ostracker/tracker.py` | **The index** of the backend: every name the modules define, reachable as `T.<name>` and always live (reading `T.x` reads the owning module's `x`; setting it, or `mock.patch.object(T, "x")`, sets it there). Owners are found automatically when it loads; two modules defining the same name is an error. Standard library modules are not reachable through it: patch them on the module that uses them (`sys.modules["ostracker.download"].time`). Its docstring lists the modules. |
-| `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`, `popos`, `alpine`, `tails`, `libreelec`, `sourceforge`, `github`, `gentoo`, `redirect`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `process` (`plan` and `run`: one entry's update), `collection` (`verify_folder`, `trim_folder`, `entry_folders`), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
-| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror, then verify, trim and delete (also through `T.main`). `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys (detached and clearsigned, the gpg fallback). `test_sources.py`: the mirror fetcher's ways of finding versions and files, the JSON fetchers, `sourceforge`, `github`, `gentoo` and `redirect`. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
+| `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`, `popos`, `alpine`, `tails`, `libreelec`, `sourceforge`, `github`, `gentoo`, `redirect`, `dated`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `process` (`plan` and `run`: one entry's update), `collection` (`verify_folder`, `trim_folder`, `entry_folders`), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
+| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror, then verify, trim and delete (also through `T.main`). `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys (detached and clearsigned, the gpg fallback). `test_sources.py`: the mirror fetcher's ways of finding versions and files, the JSON fetchers, `sourceforge`, `github`, `gentoo`, `redirect`, `dated` and Rawhide. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
 | `definitions/` | The list (`os.json`) and signing keys (`keys/<file>.asc`, named by the entry's `keys.file`). A key file must hold exactly the fingerprints the entry pins (checked when the list loads). |
 | `scripts/clean_key.py` | Makes a key file from a downloaded key (armored or binary): only the pinned keys, their names, subkeys and own signatures. Use it for every key added: key servers add third-party signatures gpg 2.2 can't read. |
 | `docs/` | `roadmap.md`, `copied-from-emutracker.md`. |
@@ -94,9 +94,13 @@ maintainer (a fix there is a separate job in that repository).
   removes its checksum files and its manifest record, so the next update starts that line afresh.
   All three work on every entry folder on disk (`entry_folders`), followed or not.
 - **The mirror fetcher** (`sources.fetch_mirror`) covers most entries: versions from folder names,
-  from file names in one folder (`"from": "files"`) or from a download page's links
-  (`"from": "links"`); a checksum file per folder or per image (`"{file}.sha256"`, or a list to
-  try in order); a signature over the checksum file, over the image (`"signs": "file"`) or inside
+  from file names in one folder (`"from": "files"`; with `"in"`, in each matching folder of the
+  index: FreeBSD's RCs, several to a version folder) or from a download page's links
+  (`"from": "links"`). Several (groups) in `match` are joined with `-` (FreeBSD snapshots:
+  `15.2-STABLE-20261203`). `version_key` ranks alpha < beta < rc (15.2-RC1 after 15.2-BETA3).
+  A checksum file per folder or per image (`"{file}.sha256"`; `{base}` is the
+  image's name without its edition's match: FreeBSD's `CHECKSUM.SHA256-{base}`; or a list to try
+  in order); a signature over the checksum file, over the image (`"signs": "file"`) or inside
   a clearsigned checksum file (`"signs": "inline"`). Without a `line` pattern a channel is one line
   named after it, so a new version archives the one before. Per line it takes the newest version,
   filling editions it lacks from the version before (an Asset's own `version` then says so), and
@@ -108,7 +112,9 @@ maintainer (a fix there is a separate job in that repository).
   (releases.json; a version numbered x.9y is a test build and goes to the `testing` channel).
 - **`redirect`** (NixOS) follows a "latest" link per line, edition and CPU type with a HEAD request
   (`net.resolve`), so the image itself isn't fetched; the target must keep the link's https.
-  Without `lines` it asks endoflife.date which lines there are. **`gentoo`** reads each CPU
+  Without `lines` it asks endoflife.date which lines there are. On a channel other than stable
+  (NixOS unstable, `rolling`) its lines aren't checked against end-of-life dates and the release
+  line is the channel's name. **`gentoo`** reads each CPU
   type's `latest-iso.txt`; CPU types are built in different weeks, so each Asset has its own version.
 - **`sourceforge`** reads a project's file feed (RSS: each file's path, size and MD5); versions come
   from the paths (`match`), then as for mirror (`_releases`, shared). The project's own checksum
@@ -121,9 +127,12 @@ maintainer (a fix there is a separate job in that repository).
   strongest; `### SHA256SUMS:` style sections say which hash follows, and unknown ones (B2SUMS,
   as long as SHA-512) are skipped. An image named with its folder (`v9.10/<file>`, memtest86+) is
   found by `process._in_a_folder`.
+- **`dated`** (Debian's weekly testing builds) reads folders whose files keep one name from build
+  to build; the version is the checksum file's Last-Modified date (HEAD), as YYYYMMDD.
 - **Archiving goes by file:** a file a new update no longer delivers for its edition and CPU type
   goes to `_archive/<its own version>/`, so a rebuild under an unchanged version number still
-  archives the build before. A signature over an image keeps its published name (`.asc`, `.sig`).
+  archives the build before. A file whose new build has the same name (Debian's weekly builds) is
+  moved to `_archive/<its old version>/` before the new one replaces it. A signature over an image keeps its published name (`.asc`, `.sig`).
 - **`--verbose`** (explain, update) prints each web request; otherwise they are only logged.
 - **Adding an entry:** find who signs the checksum file (`gpg --list-packets` on the signature),
   get that key from the project's own server or keyring package, check the fingerprint against
@@ -150,6 +159,10 @@ maintainer (a fix there is a separate job in that repository).
   `*-CHECKSUM` is the check (signed by that release's key), and its file wins when the feed names
   one that isn't there. That server shows browsers a bot check, so it gets the plain user agent
   (`net.PLAIN_UA_HOSTS`). Downloads still go through download.fedoraproject.org's mirrors.
+  **Rawhide** (the `rolling` channel, `"rawhide"` in the spec): the newest release's folders for
+  followed editions, under `development/rawhide/`; the newest compose's image there, checked
+  against the folder's `*-CHECKSUM` (not signed: nightly composes aren't). The compose ID
+  (`20261210.n.0`) is the version.
 - **Board editions** (`"kind": "board"`) are followed whatever CPU types are chosen (`process.plan`:
   the fetcher is asked for all of the entry's CPU types, and a board file is kept whatever its CPU).
 - **Weak checks:** a file whose only check is MD5 or SHA-1 and no signature (OSMC) gets the note

@@ -101,11 +101,17 @@ def get_json(url):
                            f"release data: the site may be blocking scripts or be down") from None
 
 
+def head(url):
+    """A HEAD request after redirects: (final URL, headers)."""
+    with http_open(url, method="HEAD") as r:
+        return r.geturl(), r.headers
+
+
 def resolve(url):
     """Where a link ends up after its redirects, and that file's size (0 if not given): a HEAD
     request, so a "latest" link to a large image isn't downloaded."""
-    with http_open(url, method="HEAD") as r:
-        return r.geturl(), int(r.headers.get("Content-Length") or 0)
+    url, headers = head(url)
+    return url, int(headers.get("Content-Length") or 0)
 
 
 def get_text(url):

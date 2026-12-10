@@ -52,6 +52,8 @@ class Mirror(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.send_response(200)
+        if self.path in getattr(self.server, "dates", {}):
+            self.send_header("Last-Modified", self.server.dates[self.path])
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -210,6 +212,34 @@ class Update(unittest.TestCase):
             self.settings["follow"]["debian"]["editions"] = ["generic"]            # no board: only chosen CPU types asked for
             T.plan("debian", self.entry, self.settings, self.root)
             self.assertEqual(seen[-1], ["x86-64"])
+
+    def test_same_name_new_build_archives_the_old_one(self):
+        # Debian's weekly builds keep one name; the date of their SHA256SUMS is the version
+        folder = "/weekly/amd64/iso-cd/"
+        self.entry["editions"][0]["match"] = r"^debian-(?:[\d.]+|testing)-[a-z0-9]+-netinst\.iso$"
+        self.entry["channels"]["rolling"] = {"source": "dated", "folders": [self.base + "/weekly/{cpu}/iso-cd/"],
+                                             "checksums": "SHA256SUMS", "signature": "SHA256SUMS.sign"}
+        self.settings["follow"]["debian"]["channels"] = ["rolling"]
+        self.settings["frequency"] = {"debian": "every"}
+        self.server.dates = {}
+
+        def build(data, date):
+            self.server.files[folder + "debian-testing-amd64-netinst.iso"] = data
+            self.server.files[folder + "SHA256SUMS"] = f"{hashlib.sha256(data).hexdigest()}  debian-testing-amd64-netinst.iso\n".encode()
+            self.server.files[folder + "SHA256SUMS.sign"] = b"good signature"
+            self.server.dates[folder + "SHA256SUMS"] = date
+        build(b"week one" * 50, "Mon, 30 Nov 2026 08:42:58 GMT")
+        p, (o,) = self.update()
+        self.assertEqual((o.line, o.version), ("rolling", "20261130"))
+        build(b"week two" * 50, "Mon, 07 Dec 2026 08:42:58 GMT")
+        p, (o,) = self.update()
+        self.assertEqual((o.version, o.archived), ("20261207", ["rolling/debian-testing-amd64-netinst.iso",
+                                                                "rolling/SHA256SUMS", "rolling/SHA256SUMS.sign"]))
+        line = self.folder / "rolling"
+        self.assertEqual((line / "debian-testing-amd64-netinst.iso").read_bytes(), b"week two" * 50)
+        self.assertEqual((line / "_archive" / "20261130" / "debian-testing-amd64-netinst.iso").read_bytes(), b"week one" * 50)
+        self.assertTrue((line / "_archive" / "20261130" / "SHA256SUMS").is_file())       # its checksums went with it
+        self.assertEqual([c.state for c in T.verify_folder(self.folder) if c.path.endswith(".iso")], ["ok", "ok"])
 
     def test_keep_count(self):
         self.settings["keep"]["debian/13"] = 0

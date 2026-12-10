@@ -256,6 +256,13 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                         shutil.copyfile(sig, line_dir / sig_name)
                         state.setdefault("sidecars", {})[sig_name] = a.version or release.version
                     dest = line_dir / a.name
+                    old = state["files"].get(rp_of(release, a))
+                    new_version = a.version or release.version
+                    if dest.is_file() and old and old.get("version") and old["version"] != new_version:
+                        # The same name for a new build (Debian's weekly debian-testing-amd64-netinst.iso):
+                        # the old one goes to the archive under its own version first
+                        if _files.archive_file(dest, old["version"], old.get("sha256")):
+                            out.archived.append(rp_of(release, a))
                     part.replace(dest)
                     state["files"][rp_of(release, a)] = {
                         "key": release.key, "version": a.version or release.version, "sig": a.sig, "sha256": sha,

@@ -213,8 +213,9 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
 - [ ] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
       Alpine...), and the ones specific distros need (done: `mirror` with versions from folders,
-      file names or page links and per-file checksums, `archlinux`, `fedora`, and the JSON feeds of Pop!_OS, Alpine, Tails and LibreELEC, `redirect` (NixOS), `gentoo`, `sourceforge` and `github`; still to do: Debian's
-      weekly builds, FreeBSD's testing and snapshot builds, and the fetchers in the survey)
+      file names or page links and per-file checksums, `archlinux`, `fedora`, and the JSON feeds of Pop!_OS, Alpine, Tails and LibreELEC, `redirect` (NixOS, also unstable), `gentoo`, `sourceforge` and `github`,
+      `dated` (Debian's weekly testing builds), Fedora Rawhide, FreeBSD's RCs and snapshots;
+      still to do: the fetchers in the survey)
 - [x] Sorting files: edition, CPU type, kind of image
 - [x] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
       (checksum files, sqv and gpg, clearsigned files, gpg for formats sqv refuses, `signify` for

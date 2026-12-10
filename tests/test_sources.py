@@ -37,7 +37,7 @@ class Sources(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        self.server.files, self.server.requests, self.server.redirects = {}, [], {}
+        self.server.files, self.server.requests, self.server.redirects, self.server.dates = {}, [], {}, {}
         for p in (mock.patch.dict(os.environ, {"no_proxy": "127.0.0.1"}), mock.patch("builtins.print")):
             p.start()
             self.addCleanup(p.stop)
@@ -325,6 +325,95 @@ class Sources(unittest.TestCase):
             (a,) = [a for a in t.assets if a.edition == "workstation"]
             self.assertEqual((t.line, a.name, a.url), ("testing", "Fedora-Workstation-Live-46_Beta-1.1.x86_64.iso",
                                                        dl + "test/46_Beta/Workstation/x86_64/iso/Fedora-Workstation-Live-46_Beta-1.1.x86_64.iso"))
+
+    def test_versions_in_folders_of_the_index(self):
+        # FreeBSD: each version folder holds several RCs (RC2 after BETA3); the checksum file is
+        # named after the image without its edition part ({base}); snapshots join two groups
+        r = "/releases/"
+        self.serve(r + "15.1/FreeBSD-15.1-RELEASE-amd64-disc1.iso", r + "15.1/CHECKSUM.SHA256-FreeBSD-15.1-RELEASE-amd64",
+                   r + "15.2/FreeBSD-15.2-BETA3-amd64-disc1.iso", r + "15.2/CHECKSUM.SHA256-FreeBSD-15.2-BETA3-amd64",
+                   r + "15.2/FreeBSD-15.2-RC2-amd64-disc1.iso", r + "15.2/FreeBSD-15.2-RC2-amd64-mini-memstick.img",
+                   r + "15.2/CHECKSUM.SHA256-FreeBSD-15.2-RC2-amd64", r + "ISO-IMAGES.txt")
+        eds = [{"id": "disc1", "match": r"-disc1\.iso$"}, {"id": "mini", "match": r"-mini-memstick\.img$"},
+               {"id": "memstick", "match": r"-memstick\.img$"}]
+        spec = {"versions": [{"index": self.base + r, "in": r"^\d+\.\d+/$", "from": "files",
+                              "match": r"^FreeBSD-(\d+\.\d+-(?:ALPHA|BETA|RC)\d+)-{cpu}-"}],
+                "checksums": "CHECKSUM.SHA256-{base}"}
+        T.check_spec("t", {"source": "mirror", **spec, "versions": [dict(spec["versions"][0], index="https://x/")]})
+        (t,) = self.fetch(self.entry(spec, eds), spec, "testing")
+        self.assertEqual((t.version, t.line), ("15.2-RC2", "testing"))
+        self.assertEqual(sorted((a.edition, a.checksums.rsplit("/", 1)[-1]) for a in t.assets),
+                         [("disc1", "CHECKSUM.SHA256-FreeBSD-15.2-RC2-amd64"), ("mini", "CHECKSUM.SHA256-FreeBSD-15.2-RC2-amd64")])
+        s = "/snapshots/"
+        self.serve(s + "15.2/FreeBSD-15.2-STABLE-amd64-20261126-1a2b3c-287000-disc1.iso",
+                   s + "15.2/FreeBSD-15.2-STABLE-amd64-20261203-86582534da3e-287085-disc1.iso",
+                   s + "15.2/CHECKSUM.SHA256-FreeBSD-15.2-STABLE-amd64-20261203-86582534da3e-287085",
+                   s + "16.0/FreeBSD-16.0-CURRENT-amd64-20261204-0f0f0f-300000-disc1.iso")
+        spec = {"versions": [{"index": self.base + s, "in": r"^\d+\.\d+/$", "from": "files",
+                              "match": r"^FreeBSD-(\d+\.\d+-(?:STABLE|CURRENT))-{cpu}-(\d+)-[0-9a-f]+-\d+-"}],
+                "line": r"^(\d+)\.", "checksums": "CHECKSUM.SHA256-{base}"}
+        got = {r.line: (r.version, r.assets[0].checksums.rsplit("/", 1)[-1])
+               for r in self.fetch(self.entry(spec, eds), spec, "rolling")}
+        self.assertEqual(got, {"15": ("15.2-STABLE-20261203", "CHECKSUM.SHA256-FreeBSD-15.2-STABLE-amd64-20261203-86582534da3e-287085"),
+                               "16": ("16.0-CURRENT-20261204", "")})       # no checksum file listed: none
+        with self.assertRaises(T.ListError):
+            T.check_spec("t", {"source": "mirror", "checksums": "x",
+                               "versions": [{"index": "https://x/", "match": "^(1)/$", "in": "^x/$"}], "folders": ["{index}"]})
+
+    def test_version_order_with_prereleases(self):
+        order = ["15.1", "15.2-ALPHA1", "15.2-BETA1", "15.2-BETA3", "15.2-RC1", "15.2-RC2", "15.3-BETA1"]
+        self.assertEqual(sorted(reversed(order), key=T.version_key), order)
+        self.assertEqual(T.version_key("27.05pre1137158.f13cc2263db2")[:3], [27, 5, 1137158])   # pre: not a marker
+
+    def test_dated_folders(self):
+        # Debian's weekly builds: the same names every week; the checksum file's date is the version
+        f = "/weekly-builds/amd64/iso-cd/"
+        self.serve(f + "debian-testing-amd64-netinst.iso", f + "SHA256SUMS", f + "SHA256SUMS.sign")
+        self.server.dates[f + "SHA256SUMS"] = "Mon, 07 Dec 2026 04:12:00 GMT"
+        spec = {"folders": [self.base + "/weekly-builds/{cpu}/iso-cd/", self.base + "/weekly-builds/{cpu}/iso-dvd/"],
+                "checksums": "SHA256SUMS", "signature": "SHA256SUMS.sign"}
+        e = self.entry(spec, [{"id": "netinst", "match": "-netinst\\.iso$"}])
+        (r,) = T.fetch_dated("d", e, "rolling", spec, T.Want(["x86-64"]))     # iso-dvd: not there, skipped
+        (a,) = r.assets
+        self.assertEqual((r.version, r.line, a.version, a.signature), ("20261207", "rolling", "20261207", self.base + f + "SHA256SUMS.sign"))
+        self.server.dates.clear()
+        with self.assertRaises(T.SourceError):                                # no date: can't tell builds apart
+            T.fetch_dated("d", e, "rolling", spec, T.Want(["x86-64"]))
+
+    def test_fedora_rawhide(self):
+        import json
+        dl = "https://download.example/pub/fedora/linux/"
+        self.server.files["/releases.json"] = json.dumps([
+            {"version": "44", "arch": "x86_64", "sha256": H, "size": "9",
+             "link": dl + "releases/44/Spins/x86_64/iso/Fedora-KDE-Live-44-1.6.x86_64.iso"},
+            {"version": "45", "arch": "x86_64", "sha256": H, "size": "9",
+             "link": dl + "releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso"}]).encode()
+        w = "/pub/fedora/linux/development/rawhide/Workstation/x86_64/iso/"
+        self.serve(w + "Fedora-Workstation-Live-Rawhide-20261209.n.0.x86_64.iso",
+                   w + "Fedora-Workstation-Live-Rawhide-20261210.n.0.x86_64.iso",
+                   w + "Fedora-Workstation-iso-Rawhide-20261210.n.0-x86_64-CHECKSUM")
+        spec = {"feed": self.base + "/releases.json", "rawhide": dl + "development/rawhide/"}
+        e = self.entry(spec, [{"id": "workstation", "match": "^Fedora-Workstation-Live-"}, {"id": "kde", "match": "^Fedora-KDE-"}],
+                       {"x86-64": "x86_64"})
+        with mock.patch.object(T, "FEDORA_MASTER", self.base + "/pub/"):
+            (r,) = T.fetch_fedora("f", e, "rolling", spec, T.Want(["x86-64"]))   # KDE: not in 45's links
+        (a,) = r.assets
+        self.assertEqual((r.version, r.line, a.name, a.url, a.checksums, a.signature),
+                         ("20261210.n.0", "rolling", "Fedora-Workstation-Live-Rawhide-20261210.n.0.x86_64.iso",
+                          dl + "development/rawhide/Workstation/x86_64/iso/Fedora-Workstation-Live-Rawhide-20261210.n.0.x86_64.iso",
+                          self.base + w + "Fedora-Workstation-iso-Rawhide-20261210.n.0-x86_64-CHECKSUM", ""))
+
+    def test_redirect_rolling_is_one_line(self):
+        b = "/releases/27.05/nixos-27.05pre1137158.f13c/"
+        self.server.redirects["/nixos-unstable/latest-minimal-x86_64.iso"] = f"{self.base}{b}nixos-minimal-27.05pre1137158.f13c-x86_64.iso"
+        self.serve(b + "nixos-minimal-27.05pre1137158.f13c-x86_64.iso", body=b"iso")
+        self.server.files[b + "nixos-minimal-27.05pre1137158.f13c-x86_64.iso.sha256"] = \
+            f"{H}  nixos-minimal-27.05pre1137158.f13c-x86_64.iso\n".encode()
+        spec = {"latest": self.base + "/nixos-{line}/latest-{edition}-{cpu}.iso", "lines": ["unstable"],
+                "version": r"/nixos-(\d+\.\d+(?:\.\d+|pre\d+)\.[0-9a-f]+)/[^/]+$", "checksums": "{file}.sha256"}
+        e = self.entry(spec, [{"id": "minimal", "match": "^nixos-minimal-"}], {"x86-64": "x86_64"})
+        (r,) = T.fetch_redirect("n", e, "rolling", spec, T.Want(["x86-64"], lambda line, v: False))  # no support check
+        self.assertEqual((r.line, r.version), ("rolling", "27.05pre1137158.f13c"))
 
 
 class CpuInName(unittest.TestCase):

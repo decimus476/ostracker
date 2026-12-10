@@ -19,6 +19,8 @@ Sources:
     alpine     Alpine's latest-releases.yaml, per branch
     tails      Tails' latest.json
     libreelec  LibreELEC's releases.json (an image per device)
+    dated      folders whose files keep one name from build to build (Debian's weekly builds):
+               the checksum file's date is the version
     sourceforge  a SourceForge project's file feed (RSS: every file, its size and MD5); the
                project's own checksum files where it has them
     github     a GitHub repository's releases, with GitHub's SHA-256 for each file
@@ -27,6 +29,7 @@ Sources:
 """
 import re
 import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 import urllib.error
 import urllib.parse
 from dataclasses import dataclass, field
@@ -47,9 +50,14 @@ class SourceError(RuntimeError):
     """A source answered, but not with what the list says it should (moved, renamed...)."""
 
 
+_PRE = {"alpha": -3, "beta": -2, "rc": -1}
+
+
 def version_key(version):
-    """A sort key for version labels: 13.10.0 after 13.9.0, 2026.12.01 after 2026.11.01."""
-    return [int(n) for n in re.findall(r"\d+", version)]
+    """A sort key for version labels: 13.10.0 after 13.9.0, 2026.12.01 after 2026.11.01, and
+    15.2-RC1 after 15.2-BETA3 (alpha, beta and rc count as -3, -2 and -1)."""
+    return [_PRE[t] if t in _PRE else int(t)
+            for t in re.findall(r"\d+|(?<![a-z])(?:alpha|beta|rc)(?=\d|[^a-z]|$)", version.lower())]
 
 
 def _fill(template, regex=False, **values):
@@ -94,14 +102,18 @@ def _src_cpu(entry, cpu):
 #                 "from" is "folders" (the default: version folders in a listing), "files"
 #                 (files in a listing, the version in their names: every version in one folder)
 #                 or "links" (links on a web page, matched against the whole address). The
-#                 (group) in "match" is the version; "match" may use {cpu}.
+#                 (group) in "match" is the version (several groups are joined with -: FreeBSD's
+#                 snapshots, 15.2-STABLE + 20261203 = 15.2-STABLE-20261203); "match" may use {cpu}.
+#                 "in" (with "files"): a pattern for folders of the index to look in instead
+#                 (FreeBSD's "^(\\d+\\.\\d+)/$": each version folder holds several RCs)
 #   "line":       pattern for the release line in a version ("^(\\d+)\\."); without one, every
 #                 version is in one line named after the channel ("stable", "rolling"), so a new
 #                 version moves the one before it to the archive
 #   "folders":    for "folders": where the files are, ["{index}{version}/{cpu}/iso-cd/", ...]
 #   "files":      optional pattern every file must match ("-{cpu}-")
 #   "checksums":  the checksum file: one per folder ("SHA256SUMS") or one per file
-#                 ("{file}.sha256"); or a list to try in order (["{file}.sha512", "{file}.sha256"],
+#                 ("{file}.sha256", or "{base}": the file's name without its edition's match,
+#                 FreeBSD's CHECKSUM.SHA256-{base}); or a list to try in order (["{file}.sha512", "{file}.sha256"],
 #                 with "signature" a list in the same order)
 #   "signature":  its signature ("SHA256SUMS.sign", "{file}.sha256.asc"), if signed
 #   "signs":      what the signature covers: "checksums" (the default) or "file" (the image);
@@ -160,17 +172,23 @@ def fetch_mirror(eid, entry, channel, spec, want):
     found = {}                     # version -> (index, None) for folders, (index, [(url, cpu)]) for files
     for v in spec["versions"]:
         how = v.get("from", "folders")
-        names = page_links(v["index"]) if how == "links" else listing(v["index"])
-        for pattern, cpu in _match(v, entry, want):
-            for name in names:
-                m = pattern.search(name) if how == "links" else pattern.match(name)
-                if not m:
-                    continue
-                if how == "folders":
-                    found[m.group(1)] = (v["index"], None)
-                else:
-                    url = name if how == "links" else v["index"] + name
-                    found.setdefault(m.group(1), (v["index"], []))[1].append((url, cpu))
+        if how == "files" and v.get("in"):
+            indexes = [v["index"] + n for n in listing(v["index"]) if re.match(v["in"], n)]
+        else:
+            indexes = [v["index"]]
+        for index in indexes:
+            names = page_links(index) if how == "links" else listing(index)
+            for pattern, cpu in _match(v, entry, want):
+                for name in names:
+                    m = pattern.search(name) if how == "links" else pattern.match(name)
+                    if not m:
+                        continue
+                    version = "-".join(g for g in m.groups() if g)
+                    if how == "folders":
+                        found[version] = (index, None)
+                    else:
+                        url = name if how == "links" else index + name
+                        found.setdefault(version, (index, []))[1].append((url, cpu))
 
     def assets_of(version):
         index, files = found[version]
@@ -225,7 +243,8 @@ def _asset(entry, spec, url, cpu, vals, names):
     ed = _sorting.edition_of(entry, name)
     if ed is None:
         return None
-    vals = dict(vals, file=name, stem=name.split(".", 1)[0])    # stem: OSMC's <name>.md5 for <name>.img.gz
+    vals = dict(vals, file=name, stem=name.split(".", 1)[0],    # stem: OSMC's <name>.md5 for <name>.img.gz
+                base=re.sub(ed["match"], "", name, count=1))
 
     def there(n):              # a whole link (the project's own site): not in the listing
         return bool(n) and (names is None or n in names or "://" in n)
@@ -350,10 +369,53 @@ def _fedora_folder(link, cache):
     return folder, FEDORA_MASTER + path, cache[folder]
 
 
+def _fedora_rawhide(entry, channel, spec, want, data):
+    """Rawhide (the rolling channel): the same folders as the newest release's, under
+    "rawhide" (.../development/rawhide/Workstation/x86_64/iso/), each with its compose's images
+    and a CHECKSUM, read from Fedora's own server (nightly composes aren't signed). The compose ID
+    (20261210.n.0) is the version."""
+    stable = [d for d in data if re.fullmatch(r"\d+", str(d.get("version")))]
+    if not stable:
+        raise SourceError("releases.json has no release to take Rawhide's folders from")
+    newest = max(int(d["version"]) for d in stable)
+    cpus = {_src_cpu(entry, c): c for c in want.cpus if _src_cpu(entry, c)}
+    wanted = {}                                   # Rawhide folder path -> [(edition, cpu)]
+    for d in stable:
+        if int(d["version"]) != newest or d.get("arch") not in cpus:
+            continue
+        ed = _sorting.edition_of(entry, d.get("link", "").rsplit("/", 1)[-1])
+        if ed is None or (want.editions is not None and ed["id"] not in want.editions):
+            continue
+        m = re.search(r"/releases/\d+/(.+/)[^/]+$", d["link"])
+        if m:
+            wanted.setdefault(m.group(1), []).append((ed, cpus[d["arch"]]))
+    assets, folders = [], {}
+    for path, eds in sorted(wanted.items()):
+        folder = spec["rawhide"] + path
+        _, master, names = _fedora_folder(folder + "x", folders)
+        sums = [n for n in names if n.endswith("-CHECKSUM")]
+        for ed, cpu in eds:
+            there = sorted((n for n in names if _sorting.edition_of(entry, n) is ed and not n.endswith("CHECKSUM")),
+                           key=version_key)
+            if not there or len(sums) != 1:
+                continue
+            m = re.search(r"Rawhide-(\d{8}\.\w+\.\d+)", there[-1])
+            a = _model.Asset(there[-1], folder + there[-1], edition=ed["id"], cpu=cpu, kind=ed["kind"],
+                             checksums=master + sums[0], sig=there[-1],
+                             version=m.group(1) if m else "")
+            assets.append(a)
+    if not assets:
+        return []
+    version = max((a.version for a in assets), key=version_key)
+    return [_model.Release(version, ",".join(sorted(a.name for a in assets)), assets, line=channel, channel=channel)]
+
+
 def fetch_fedora(eid, entry, channel, spec, want):
     data = _net.get_json(spec["feed"])
     if not isinstance(data, list):
         raise SourceError("releases.json isn't a list")
+    if channel == "rolling":
+        return _fedora_rawhide(entry, channel, spec, want, data)
     stable = sorted({d["version"] for d in data if re.fullmatch(r"\d+", str(d.get("version")))},
                     key=int, reverse=True)
     if channel == "testing":
@@ -583,7 +645,8 @@ def _redirect_lines(entry, spec):
 def fetch_redirect(eid, entry, channel, spec, want):
     out = []
     for line in _redirect_lines(entry, spec):
-        if not want.supported(line, line):
+        # A channel other than stable (NixOS unstable, as rolling) is one line named after it
+        if channel == "stable" and not want.supported(line, line):
             continue
         assets, version = [], None
         for ed in entry["editions"]:
@@ -617,8 +680,51 @@ def fetch_redirect(eid, entry, channel, spec, want):
                                            edition=ed["id"], cpu=cpu, kind=ed["kind"], version=m.group(1)))
         if assets:
             key = version + ":" + ",".join(sorted(a.sig for a in assets))
-            out.append(_model.Release(version, key, assets, line=line, channel=channel))
+            out.append(_model.Release(version, key, assets, line=line if channel == "stable" else channel,
+                                      channel=channel))
     return out
+
+
+# --------------------------------------------------------------------------
+# dated: folders whose files keep one name from build to build (Debian's weekly testing builds:
+#   debian-testing-amd64-netinst.iso). The version is the date the checksum file was last
+#   changed (its Last-Modified), as YYYYMMDD; the newest of the folders' dates is the release's.
+#   "folders":   ["https://cdimage.debian.org/cdimage/weekly-builds/{cpu}/iso-cd/", ...]
+#   "checksums", "signature", "signs", "files": as for mirror
+# --------------------------------------------------------------------------
+def fetch_dated(eid, entry, channel, spec, want):
+    assets = []
+    for cpu in want.cpus:
+        src = _src_cpu(entry, cpu)
+        if not src:
+            continue
+        for template in spec["folders"]:
+            folder = _fill(template, cpu=src)
+            names = listing(folder)
+            vals = {"index": folder, "version": "", "cpu": src}
+            sums_name = next((t for t in _listed(spec["checksums"]) if t in names), None)
+            if not sums_name:
+                continue
+            _, headers = _net.head(folder + sums_name)
+            stamp = headers.get("Last-Modified")
+            if not stamp:
+                raise SourceError(f"{folder}{sums_name} gives no date")
+            version = parsedate_to_datetime(stamp).strftime("%Y%m%d")
+            files_re = _fill(spec["files"], regex=True, **vals) if spec.get("files") else ""
+            for name in names:
+                if name.endswith("/") or (files_re and not re.search(files_re, name)):
+                    continue
+                if _cpu_of(entry, name, None, want) != cpu:
+                    continue
+                a = _asset(entry, spec, folder + name, cpu, vals, names)
+                if a:
+                    a.version, a.sig = version, version
+                    assets.append(a)
+    if not assets:
+        return []
+    version = max(a.version for a in assets)
+    key = ",".join(sorted(f"{a.name}@{a.version}" for a in assets))
+    return [_model.Release(version, key, assets, line=channel, channel=channel)]
 
 
 # --------------------------------------------------------------------------
@@ -759,19 +865,20 @@ def fetch_gentoo(eid, entry, channel, spec, want):
 
 FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora,
             "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec,
-            "sourceforge": fetch_sourceforge, "github": fetch_github, "gentoo": fetch_gentoo, "redirect": fetch_redirect}
+            "dated": fetch_dated, "sourceforge": fetch_sourceforge, "github": fetch_github, "gentoo": fetch_gentoo, "redirect": fetch_redirect}
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
     "mirror": ({"versions", "checksums"}, {"line", "folders", "files", "signature", "signs"}),
     "archlinux": ({"feed", "mirror"}, set()),
-    "fedora": ({"feed"}, set()),
+    "fedora": ({"feed"}, {"rawhide"}),
     "popos": ({"feed", "versions", "builds"}, set()),
     "alpine": ({"index"}, set()),
     "tails": ({"feed"}, set()),
     "libreelec": ({"feed"}, set()),
     "sourceforge": ({"project", "path", "match"}, {"checksums", "signature", "signs", "line", "files"}),
     "github": ({"repo"}, {"checksums"}),
+    "dated": ({"folders", "checksums"}, {"signature", "signs", "files"}),
     "gentoo": ({"pointer"}, set()),
     "redirect": ({"latest", "version", "checksums"}, {"lines"}),
 }
@@ -791,10 +898,14 @@ def check_spec(where, spec):
         if not isinstance(spec["versions"], list) or not spec["versions"]:
             raise _lists.ListError(f"{where}: versions is a list of {{index, match}}")
         for v in spec["versions"]:
-            if not isinstance(v, dict) or not {"index", "match"} <= set(v) <= {"index", "match", "from"} \
+            if not isinstance(v, dict) or not {"index", "match"} <= set(v) <= {"index", "match", "from", "in"} \
                     or v.get("from", "folders") not in ("folders", "files", "links"):
                 raise _lists.ListError(f"{where}: versions is a list of {{index, match}} "
                                        "(and maybe from: folders, files or links)")
+            if "in" in v:
+                if v.get("from") != "files":
+                    raise _lists.ListError(f"{where}: versions in goes with from: files")
+                _lists._check_regex(f"{where}: versions in", v["in"])
             _lists._https(f"{where}: versions index", v["index"])
             pattern = v["match"].replace("{cpu}", "cpu")
             _lists._check_regex(f"{where}: versions match", pattern)
@@ -816,7 +927,10 @@ def check_spec(where, spec):
         _lists._check_regex(f"{where}: match", spec["match"])
         if re.compile(spec["match"]).groups < 1:
             raise _lists.ListError(f"{where}: match needs a (group) for the version")
-    if spec["source"] in ("mirror", "sourceforge"):
+    if spec["source"] == "dated":
+        for t in spec["folders"]:
+            _lists._https(f"{where}: folders", t)
+    if spec["source"] in ("mirror", "sourceforge", "dated"):
         if "line" in spec:
             _lists._check_regex(f"{where}: line", spec["line"])
         if spec.get("signs", "checksums") not in ("checksums", "file", "inline"):
@@ -827,7 +941,7 @@ def check_spec(where, spec):
         for t in _listed(spec.get("checksums", "")) + _listed(spec.get("signature", "")):
             if "://" in t:
                 _lists._https(f"{where}: checksums or signature", t)
-        sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64", "file": "x.iso", "stem": "x"}
+        sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64", "file": "x.iso", "stem": "x", "base": "x"}
         try:
             for t in spec.get("folders", []) + _listed(spec.get("checksums", "")) + _listed(spec.get("signature", "")):
                 _fill(t, **sample)

@@ -25,62 +25,62 @@
           "id": "netinst",
           "name": "Net install",
           "kind": "netinst",
-          "match": "^debian-[\\d.]+-[a-z0-9]+-netinst\\.iso$",
+          "match": "^debian-(?:[\\d.]+|testing)-[a-z0-9]+-netinst\\.iso$",
           "main": true
         },
         {
           "id": "dvd",
           "name": "Full DVD (first disc)",
           "kind": "dvd",
-          "match": "^debian-[\\d.]+-[a-z0-9]+-DVD-1\\.iso$"
+          "match": "^debian-(?:[\\d.]+|testing)-[a-z0-9]+-DVD-1\\.iso$"
         },
         {
           "id": "live-gnome",
           "name": "Live GNOME",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-gnome\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-gnome\\.iso$"
         },
         {
           "id": "live-kde",
           "name": "Live KDE",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-kde\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-kde\\.iso$"
         },
         {
           "id": "live-xfce",
           "name": "Live Xfce",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-xfce\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-xfce\\.iso$"
         },
         {
           "id": "live-cinnamon",
           "name": "Live Cinnamon",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-cinnamon\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-cinnamon\\.iso$"
         },
         {
           "id": "live-mate",
           "name": "Live MATE",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-mate\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-mate\\.iso$"
         },
         {
           "id": "live-lxqt",
           "name": "Live LXQt",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-lxqt\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-lxqt\\.iso$"
         },
         {
           "id": "live-lxde",
           "name": "Live LXDE",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-lxde\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-lxde\\.iso$"
         },
         {
           "id": "live-standard",
           "name": "Live standard (no desktop)",
           "kind": "live",
-          "match": "^debian-live-[\\d.]+-[a-z0-9]+-standard\\.iso$"
+          "match": "^debian-live-(?:[\\d.]+|testing)-[a-z0-9]+-standard\\.iso$"
         }
       ],
       "channels": {
@@ -104,9 +104,19 @@
           ],
           "checksums": "SHA256SUMS",
           "signature": "SHA256SUMS.sign"
+        },
+        "rolling": {
+          "source": "dated",
+          "folders": [
+            "https://cdimage.debian.org/cdimage/weekly-builds/{cpu}/iso-cd/",
+            "https://cdimage.debian.org/cdimage/weekly-builds/{cpu}/iso-dvd/",
+            "https://cdimage.debian.org/cdimage/weekly-live-builds/{cpu}/iso-hybrid/"
+          ],
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.sign"
         }
       },
-      "why": "Keys and fingerprints from https://www.debian.org/CD/verify (the testing key signs the weekly builds, for the rolling channel later). Old point releases live in cdimage/archive/."
+      "why": "Keys and fingerprints from https://www.debian.org/CD/verify (the testing key signs the weekly builds, for the rolling channel later). Old point releases live in cdimage/archive/. Rolling: the weekly testing builds, which keep one name; the date their SHA256SUMS last changed is the version."
     },
     "archlinux": {
       "name": "Arch Linux",
@@ -363,9 +373,14 @@
         "testing": {
           "source": "fedora",
           "feed": "https://fedoraproject.org/releases.json"
+        },
+        "rolling": {
+          "source": "fedora",
+          "feed": "https://fedoraproject.org/releases.json",
+          "rawhide": "https://download.fedoraproject.org/pub/fedora/linux/development/rawhide/"
         }
       },
-      "why": "Releases from releases.json; for followed editions the image's folder on dl.fedoraproject.org decides: its clearsigned CHECKSUM is the check, and its file is taken when the feed names one that isn't there (its stale 45 Beta records point into the beta folder at the final release's files). Keys from https://fedoraproject.org/fedora.gpg, fingerprints as on https://fedoraproject.org/security/ (one per release, Rawhide's included: add the next one as it appears). Cloud, container and IoT images are out of scope."
+      "why": "Releases from releases.json; for followed editions the image's folder on dl.fedoraproject.org decides: its clearsigned CHECKSUM is the check, and its file is taken when the feed names one that isn't there (its stale 45 Beta records point into the beta folder at the final release's files). Keys from https://fedoraproject.org/fedora.gpg, fingerprints as on https://fedoraproject.org/security/ (one per release, Rawhide's included: add the next one as it appears). Rolling is Rawhide: the newest release's folders under development/rawhide/, the compose ID as the version; its CHECKSUM files aren't signed (nightly composes never are). Cloud, container and IoT images are out of scope."
     },
     "freebsd": {
       "name": "FreeBSD",
@@ -425,10 +440,35 @@
             "{index}{version}/"
           ],
           "files": "^FreeBSD-{version}-RELEASE-{cpu}-",
-          "checksums": "CHECKSUM.SHA256-FreeBSD-{version}-RELEASE-{cpu}"
+          "checksums": "CHECKSUM.SHA256-{base}"
+        },
+        "testing": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.freebsd.org/releases/ISO-IMAGES/",
+              "in": "^\\d+\\.\\d+/$",
+              "from": "files",
+              "match": "^FreeBSD-(\\d+\\.\\d+-(?:ALPHA|BETA|RC)\\d+)-{cpu}-"
+            }
+          ],
+          "checksums": "CHECKSUM.SHA256-{base}"
+        },
+        "rolling": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.freebsd.org/snapshots/ISO-IMAGES/",
+              "in": "^\\d+\\.\\d+/$",
+              "from": "files",
+              "match": "^FreeBSD-(\\d+\\.\\d+-(?:STABLE|CURRENT))-{cpu}-(\\d+)-[0-9a-f]+-\\d+-"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "checksums": "CHECKSUM.SHA256-{base}"
         }
       },
-      "why": "FreeBSD signs its checksums only inside the release announcement, so there's no signature file to check. Uncompressed images (.iso/.img), not the .xz copies."
+      "why": "FreeBSD signs its checksums only inside the release announcement, so there's no signature file to check. Uncompressed images (.iso/.img), not the .xz copies. Testing = the newest ALPHA, BETA or RC in the release folders; rolling = the newest snapshot of each branch (-STABLE and -CURRENT), one line per major version."
     },
     "ubuntu": {
       "name": "Ubuntu",
@@ -1720,25 +1760,34 @@
           "id": "graphical",
           "name": "Graphical",
           "kind": "live",
-          "match": "^nixos-graphical-[\\d.]+\\.[0-9a-f]+-[a-z0-9_]+-linux\\.iso$",
+          "match": "^nixos-graphical-[\\d.]+(?:pre\\d+)?\\.[0-9a-f]+-[a-z0-9_]+-linux\\.iso$",
           "main": true
         },
         {
           "id": "minimal",
           "name": "Minimal",
           "kind": "netinst",
-          "match": "^nixos-minimal-[\\d.]+\\.[0-9a-f]+-[a-z0-9_]+-linux\\.iso$"
+          "match": "^nixos-minimal-[\\d.]+(?:pre\\d+)?\\.[0-9a-f]+-[a-z0-9_]+-linux\\.iso$"
         }
       ],
       "channels": {
         "stable": {
           "source": "redirect",
           "latest": "https://channels.nixos.org/nixos-{line}/latest-nixos-{edition}-{cpu}-linux.iso",
-          "version": "/nixos-(\\d+\\.\\d+\\.\\d+\\.[0-9a-f]+)/[^/]+$",
+          "version": "/nixos-(\\d+\\.\\d+(?:\\.\\d+|pre\\d+)\\.[0-9a-f]+)/[^/]+$",
           "checksums": "{file}.sha256"
+        },
+        "rolling": {
+          "source": "redirect",
+          "latest": "https://channels.nixos.org/nixos-{line}/latest-nixos-{edition}-{cpu}-linux.iso",
+          "version": "/nixos-(\\d+\\.\\d+(?:\\.\\d+|pre\\d+)\\.[0-9a-f]+)/[^/]+$",
+          "checksums": "{file}.sha256",
+          "lines": [
+            "unstable"
+          ]
         }
       },
-      "why": "Each channel's latest-... link redirects to the newest build on releases.nixos.org, with a .sha256 beside it. NixOS signs nothing. Builds are numbered by channel commit (26.05.15807.1a679097240b); the release lines come from endoflife.date.",
+      "why": "Each channel's latest-... link redirects to the newest build on releases.nixos.org, with a .sha256 beside it. NixOS signs nothing. Builds are numbered by channel commit (26.05.15807.1a679097240b); the release lines come from endoflife.date. Rolling is nixos-unstable (versions like 27.05pre1137158.f13cc2263db2).",
       "eol": "nixos"
     },
     "gentoo": {
