@@ -5,6 +5,14 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- A Docker image for servers and NAS boxes: `ghcr.io/decimus476/ostracker`, for x86-64 and
+  ARM64, with every signature checker included. Without a command it downloads what's new and
+  stops, for scheduled runs; any command can be given instead (`follow`, `list`, `verify`...).
+  Files are written as `PUID` / `PGID`. Setup for Unraid, Docker Compose and cron is in
+  `packaging/docker/README.md`.
+
 ## 0.1.0 (2026-12-10)
 
 The first version: OS Tracker on the command line, for Linux and BSD.

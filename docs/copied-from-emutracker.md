@@ -48,5 +48,8 @@ same change there or open an issue in that repository.
 - **Copied from Emu Tracker 1.11.0 for 0.1.0:** `packaging/release.sh`, `packaging/version.sh`,
   `packaging/changelog.py` and its tests (`tests/test_releases.py`), and the release step of
   its build workflow (`.github/workflows/release.yml`: notes only, no packages yet).
+- **After Emu Tracker 1.11.0's Docker image for 0.2.0:** `packaging/docker/` (Dockerfile,
+  entrypoint, compose file, README; the entrypoint differs: no interactive setup run, commands
+  are passed on) and the Docker job of its build workflow (`.github/workflows/docker.yml`).
 - **Copied at 0.3.0:** the desktop app (`app/`), packaging and the CI build workflow, from
   whatever Emu Tracker's version is then.

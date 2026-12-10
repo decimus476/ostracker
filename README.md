@@ -19,8 +19,9 @@ current, and the last few versions stay around in case a new release breaks some
 > not affiliated with any of them. OS Tracker only downloads from the places each project
 > publishes its images.
 
-**Status:** version 0.1, the command line for Linux and BSD, is nearly done. A Docker image and a
-desktop app come next. See [docs/roadmap.md](docs/roadmap.md) for the plan.
+**Status:** the command line for Linux and BSD (0.1) is out, and a Docker image for servers and
+NAS boxes is on its way (0.2). A desktop app comes next. See [docs/roadmap.md](docs/roadmap.md)
+for the plan.
 
 ---
 
@@ -160,6 +161,21 @@ environment.systemPackages = [ inputs.ostracker.packages.${pkgs.system}.default 
 
 There's also an overlay (`overlays.default`) that adds `pkgs.ostracker`, and `nix develop` gives
 a shell for working on the code.
+
+### Docker (servers, NAS boxes, Unraid)
+
+The image `ghcr.io/decimus476/ostracker` (x86-64 and ARM64, every signature checker included)
+runs the command line on a schedule: it downloads what's new and stops.
+
+```
+docker run --rm -v /path/to/collection:/data -v /path/to/config:/config \
+    -e PUID=1000 -e PGID=1000 ghcr.io/decimus476/ostracker follow debian
+docker run --rm -v /path/to/collection:/data -v /path/to/config:/config \
+    -e PUID=1000 -e PGID=1000 ghcr.io/decimus476/ostracker
+```
+
+The first line chooses what to follow, the second is the scheduled run. Unraid (a template),
+Docker Compose and cron are covered in [packaging/docker/README.md](packaging/docker/README.md).
 
 ---
 

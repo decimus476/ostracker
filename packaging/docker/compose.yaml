@@ -1,0 +1,14 @@
+# OS Tracker's command line with Docker Compose (or podman-compose). It runs once and stops:
+#   first:          docker compose run --rm ostracker follow debian --edition netinst
+#   then, nightly:  docker compose run --rm ostracker              (e.g. from cron, see README.md)
+services:
+  ostracker:
+    image: ghcr.io/decimus476/ostracker:latest
+    restart: "no"
+    volumes:
+      - /path/to/your/collection:/data
+      - ./config:/config
+    environment:
+      PUID: "1000"                   # your user and group (id -u / id -g)
+      PGID: "1000"
+      # OSTRACKER_GITHUB_TOKEN: "github_pat_..."   # optional
