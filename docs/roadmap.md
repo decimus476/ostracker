@@ -200,7 +200,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 
 ## Work
 
-### 0.1.0: Linux and BSD on the command line
+### 0.1.0: Linux and BSD on the command line (released December 10, 2026)
 
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
@@ -232,7 +232,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] A real end-to-end run (update, verify, a second update, trim) on a few small images
       (December 10, 2026: OpenBSD cd, Alpine virt, Memtest86+, x86-64 and ARM64; it found two
       bugs, fixed: OpenBSD's signed SHA256.sig, and a same-name image's own signature archived)
-- [ ] `packaging/release.sh 0.1.0`
+- [x] `packaging/release.sh 0.1.0`
 
 ### 0.2.0: Docker
 
