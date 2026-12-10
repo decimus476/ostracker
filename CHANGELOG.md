@@ -1,0 +1,23 @@
+# Changelog
+
+What's new in each version of OS Tracker. Each release on GitHub carries its section.
+
+New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
+and date.
+
+## Unreleased
+
+The first version: OS Tracker on the command line, for Linux and BSD.
+
+- 42 systems: Linux distributions, BSDs, rescue and utility images, and appliances (see the
+  README for the list).
+- Follow the systems you want, with their editions, channels (stable, testing, rolling) and
+  release lines; every supported line is kept current until its end of life.
+- Every image is checked against the project's checksum file, and that file's signature
+  against the project's key, stored in the list (sqv or gpg; signify for OpenBSD, openssl for
+  OPNsense).
+- Old versions are kept in `_archive` folders, as many as you choose per release line.
+- Rolling builds are downloaded every build, weekly, monthly or quarterly.
+- `verify`, `trim` and `delete` look after what you've downloaded; each system's folder has a
+  `checksums.sha256` for `sha256sum -c`.
+- Runs from source with Python 3.10 or newer, or with Nix (`nix run github:decimus476/ostracker`).

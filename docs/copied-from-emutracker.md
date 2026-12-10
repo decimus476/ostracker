@@ -45,5 +45,8 @@ same change there or open an issue in that repository.
 - **Written after Emu Tracker's:** `scripts/list_health.py` (the issue handling and the report are
   Emu Tracker's; the checks are new: they go through `process.plan` and check signatures) and
   `.github/workflows/list-health.yml`.
-- **Copied at 0.3.0:** the desktop app (`app/`), packaging, the release script and the CI
-  workflow, from whatever Emu Tracker's version is then.
+- **Copied from Emu Tracker 1.11.0 for 0.1.0:** `packaging/release.sh`, `packaging/version.sh`,
+  `packaging/changelog.py` and its tests (`tests/test_releases.py`), and the release step of
+  its build workflow (`.github/workflows/release.yml`: notes only, no packages yet).
+- **Copied at 0.3.0:** the desktop app (`app/`), packaging and the CI build workflow, from
+  whatever Emu Tracker's version is then.

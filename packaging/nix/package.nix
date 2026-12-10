@@ -39,6 +39,8 @@ stdenv.mkDerivation {
       (src + "/definitions")
       (src + "/scripts")
       (src + "/tests")
+      (src + "/packaging")
+      (src + "/CHANGELOG.md")
     ];
   };
 

@@ -1,0 +1,33 @@
+# A pushed vX.Y.Z tag (made by packaging/release.sh) becomes a GitHub release, with that
+# version's section of CHANGELOG.md as its notes. Don't use GitHub's "Create a new release"
+# button: this workflow would then fail, as the release exists already.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish the release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check the tag matches the version
+        run: |
+          version=$(packaging/version.sh)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, but __version__ is $version"; exit 1; }
+      - name: Tests
+        run: python3 -m unittest discover -s tests
+      - name: Publish
+        run: |
+          python3 packaging/changelog.py notes "${GITHUB_REF_NAME#v}" > release-notes.md
+          gh release create "$GITHUB_REF_NAME" --title "OS Tracker ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
