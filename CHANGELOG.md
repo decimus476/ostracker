@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.3.0 (2026-12-10)
 
 - A default keep count: how many old versions a release line keeps when it has no count of
   its own (`ostracker keep default N|all`). A new setup keeps none, so only the newest version
