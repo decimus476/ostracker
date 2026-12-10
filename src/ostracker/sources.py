@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 class Want:
     cpus: list = field(default_factory=lambda: ["x86-64"])      # OS Tracker's CPU names
     line_ok: object = None        # function (line, version) -> bool: is this line supported?
+    editions: object = None       # the editions followed (a set), for fetchers that ask more per
+                                  # edition (Fedora's folder listings); None = all
 
     def supported(self, line, version):
         return True if self.line_ok is None else self.line_ok(line, version)
@@ -334,6 +336,20 @@ def fetch_archlinux(eid, entry, channel, spec, want):
 #   [{"version": "45" | "45 Beta", "arch": "x86_64", "link": ..., "sha256": ..., "size": ...}]
 #   stable: the numbered releases (one line each); testing: a Beta newer than every release
 # --------------------------------------------------------------------------
+FEDORA_MASTER = "https://dl.fedoraproject.org/pub/"     # folder listings (the download links' host redirects)
+
+
+def _fedora_folder(link, cache):
+    """The listing of an image's folder on Fedora's master server (once per folder per run)."""
+    folder = link.rsplit("/", 1)[0] + "/"
+    path = folder.split("/pub/", 1)[1] if "/pub/" in folder else None
+    if path is None:
+        return folder, None, []
+    if folder not in cache:
+        cache[folder] = listing(FEDORA_MASTER + path)
+    return folder, FEDORA_MASTER + path, cache[folder]
+
+
 def fetch_fedora(eid, entry, channel, spec, want):
     data = _net.get_json(spec["feed"])
     if not isinstance(data, list):
@@ -348,7 +364,7 @@ def fetch_fedora(eid, entry, channel, spec, want):
     else:
         versions = [(v, v) for v in stable]
     cpus = {_src_cpu(entry, c): c for c in want.cpus if _src_cpu(entry, c)}
-    out = []
+    out, folders = [], {}
     for version, line in versions:
         if line != "testing" and not want.supported(line, version):
             continue
@@ -361,8 +377,25 @@ def fetch_fedora(eid, entry, channel, spec, want):
             ed = _sorting.edition_of(entry, name)
             if ed is None or not link.startswith("https://") or not re.fullmatch(r"[0-9a-f]{64}", d.get("sha256", "")):
                 continue
-            assets.append(_model.Asset(name, link, size=int(d.get("size") or 0), digest="sha256:" + d["sha256"],
-                                       sig=d["sha256"], edition=ed["id"], cpu=cpus[d["arch"]], kind=ed["kind"]))
+            a = _model.Asset(name, link, size=int(d.get("size") or 0), digest="sha256:" + d["sha256"],
+                             sig=d["sha256"], edition=ed["id"], cpu=cpus[d["arch"]], kind=ed["kind"])
+            if want.editions is None or ed["id"] in want.editions:
+                # A followed edition: the folder's own listing decides. Its clearsigned CHECKSUM
+                # is the check (not the feed's hash), and when the feed names a file the folder
+                # doesn't have (stale 45 Beta records pointed into the beta folder at 45's files), the
+                # folder's file of the same edition is taken instead.
+                folder, master, names = _fedora_folder(link, folders)
+                sums = [n for n in names if n.endswith("-CHECKSUM")]
+                if names and name not in names:
+                    there = sorted((n for n in names if _sorting.edition_of(entry, n) is ed and not n.endswith("CHECKSUM")),
+                                   key=version_key)
+                    if not there:
+                        continue
+                    a = _model.Asset(there[-1], folder + there[-1], edition=ed["id"], cpu=a.cpu, kind=ed["kind"],
+                                     sig=there[-1])
+                if len(sums) == 1:
+                    a.checksums, a.signs, a.digest = master + sums[0], "inline", ""
+            assets.append(a)
         if assets:
             label = version.replace(" ", "-")
             key = label + ":" + ",".join(sorted(a.sig for a in assets))

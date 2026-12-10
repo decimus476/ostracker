@@ -81,7 +81,7 @@ def plan(eid, entry, settings, root, today=None):
             p.errors.append((channel, f"{entry['name']} has no {channel} channel"))
             continue
         try:
-            releases = _sources.FETCHERS[spec["source"]](eid, entry, channel, spec, _sources.Want(fetch_cpus, line_ok))
+            releases = _sources.FETCHERS[spec["source"]](eid, entry, channel, spec, _sources.Want(fetch_cpus, line_ok, editions))
         except Exception as e:
             p.errors.append((channel, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)))
             continue

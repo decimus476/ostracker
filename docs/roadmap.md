@@ -216,10 +216,9 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
       file names or page links and per-file checksums, `archlinux`, `fedora`, and the JSON feeds of Pop!_OS, Alpine, Tails and LibreELEC, `redirect` (NixOS), `gentoo`, `sourceforge` and `github`; still to do: Debian's
       weekly builds, FreeBSD's testing and snapshot builds, and the fetchers in the survey)
 - [x] Sorting files: edition, CPU type, kind of image
-- [ ] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
-      (done: checksum files, sqv and gpg, clearsigned files, gpg for formats sqv refuses, tested
-      with real signatures; still to do: Fedora's signed CHECKSUM files in its entry;
-      `signify` for OpenBSD and `openssl` for OPNsense are done)
+- [x] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
+      (checksum files, sqv and gpg, clearsigned files, gpg for formats sqv refuses, `signify` for
+      OpenBSD, `openssl` for OPNsense, Fedora's signed CHECKSUM files; tested with real signatures)
 - [x] Channels, release lines, keep counts, rolling frequency, EOL from endoflife.date
 - [x] `settings.json` and the subcommands (folder, cpu, list, follow, unfollow, keep,
       frequency, explain, update)

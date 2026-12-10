@@ -296,6 +296,36 @@ class Sources(unittest.TestCase):
             self.assertEqual((old.assets[0].digest, old.assets[0].checksums),
                              ("", "https://github.com/o/r/releases/download/v1.0/SHA256SUM"))
 
+    def test_fedora_folder_decides(self):
+        import json
+        dl = "https://download.example/pub/fedora/linux/releases/"
+        self.server.files["/releases.json"] = json.dumps([
+            {"version": "45", "arch": "x86_64", "sha256": H, "size": "9",
+             "link": dl + "45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso"},
+            {"version": "45", "arch": "x86_64", "sha256": H, "size": "9",
+             "link": dl + "45/Server/x86_64/iso/Fedora-Server-dvd-x86_64-45-1.4.iso"},
+            {"version": "46 Beta", "arch": "x86_64", "sha256": H, "size": "9",          # names a file not there
+             "link": dl + "test/46_Beta/Workstation/x86_64/iso/Fedora-Workstation-Live-46-1.2.x86_64.iso"}]).encode()
+        self.serve("/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso",
+                   "/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM",
+                   "/pub/fedora/linux/releases/test/46_Beta/Workstation/x86_64/iso/Fedora-Workstation-Live-46_Beta-1.1.x86_64.iso",
+                   "/pub/fedora/linux/releases/test/46_Beta/Workstation/x86_64/iso/Fedora-Workstation-iso-46_Beta-1.1-x86_64-CHECKSUM")
+        spec = {"feed": self.base + "/releases.json"}
+        e = self.entry(spec, [{"id": "workstation", "match": "^Fedora-Workstation-Live-"}, {"id": "server-dvd", "match": "-Server-dvd-"}],
+                       {"x86-64": "x86_64"})
+        with mock.patch.object(T, "FEDORA_MASTER", self.base + "/pub/"):
+            (r,) = T.fetch_fedora("f", e, "stable", spec, T.Want(["x86-64"], None, {"workstation"}))
+            ws, server = sorted(r.assets, key=lambda a: a.edition, reverse=True)
+            self.assertEqual((ws.checksums, ws.signs, ws.digest),
+                             (self.base + "/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM",
+                              "inline", ""))                                     # the signed CHECKSUM decides
+            self.assertEqual((server.checksums, server.digest), ("", "sha256:" + H))  # not followed: not looked at
+            self.assertEqual(sum("/Server/" in q for q in self.server.requests), 0)
+            (t,) = T.fetch_fedora("f", e, "testing", spec, T.Want(["x86-64"], None, {"workstation"}))
+            (a,) = [a for a in t.assets if a.edition == "workstation"]
+            self.assertEqual((t.line, a.name, a.url), ("testing", "Fedora-Workstation-Live-46_Beta-1.1.x86_64.iso",
+                                                       dl + "test/46_Beta/Workstation/x86_64/iso/Fedora-Workstation-Live-46_Beta-1.1.x86_64.iso"))
+
 
 class CpuInName(unittest.TestCase):
     def test_same_name_for_two_cpu_types(self):

@@ -13,7 +13,7 @@ import urllib.request
 PLAIN_UA = "ostracker/1.0"
 # Sites that answer browsers (anything with "Mozilla" in the user agent) with a web page
 # instead of the file or data: SourceForge ("your download will start shortly").
-PLAIN_UA_HOSTS = ("sourceforge.net",)
+PLAIN_UA_HOSTS = ("sourceforge.net", "dl.fedoraproject.org")   # dl.fedoraproject.org: a bot check for browsers
 
 
 class _GitHubRedirect(urllib.request.HTTPRedirectHandler):

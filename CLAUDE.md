@@ -145,6 +145,11 @@ maintainer (a fix there is a separate job in that repository).
   base64 `.sig` is decoded and checked with `openssl dgst -sha256 -verify`, trying each pinned
   key. OPNsense's `.pub.sig` files are self-signed (no chain), so a new key is checked against
   the sources its install docs name (the mirror README, its GitHub changelog) before it's added.
+- **Fedora** (`fetch_fedora`): releases.json gives the releases; for **followed** editions
+  (`Want.editions`) the image's folder on dl.fedoraproject.org is listed: its clearsigned
+  `*-CHECKSUM` is the check (signed by that release's key), and its file wins when the feed names
+  one that isn't there. That server shows browsers a bot check, so it gets the plain user agent
+  (`net.PLAIN_UA_HOSTS`). Downloads still go through download.fedoraproject.org's mirrors.
 - **Board editions** (`"kind": "board"`) are followed whatever CPU types are chosen (`process.plan`:
   the fetcher is asked for all of the entry's CPU types, and a board file is kept whatever its CPU).
 - **Weak checks:** a file whose only check is MD5 or SHA-1 and no signature (OSMC) gets the note

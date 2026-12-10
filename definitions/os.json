@@ -146,6 +146,15 @@
       "kind": "linux",
       "section": "distributions",
       "home": "https://fedoraproject.org/",
+      "keys": {
+        "file": "fedora.asc",
+        "fingerprints": [
+          "C6E7F081CF80E13146676E88829B606631645531",
+          "36F612DCF27F7D1A48A835E4DBFCF71C6D9F90A6",
+          "4F50A6114CD5C6976A7F1179655A4B02F577861E",
+          "D924B10D3E810DABDD8B56B596E7E91491211FCE"
+        ]
+      },
       "eol": "fedora",
       "cpu": {
         "x86-64": "x86_64",
@@ -356,7 +365,7 @@
           "feed": "https://fedoraproject.org/releases.json"
         }
       },
-      "why": "SHA-256 from releases.json (over HTTPS). Fedora's signed CHECKSUM files aren't checked yet (clearsigned). Cloud, container and IoT images are out of scope."
+      "why": "Releases from releases.json; for followed editions the image's folder on dl.fedoraproject.org decides: its clearsigned CHECKSUM is the check, and its file is taken when the feed names one that isn't there (its stale 45 Beta records point into the beta folder at the final release's files). Keys from https://fedoraproject.org/fedora.gpg, fingerprints as on https://fedoraproject.org/security/ (one per release, Rawhide's included: add the next one as it appears). Cloud, container and IoT images are out of scope."
     },
     "freebsd": {
       "name": "FreeBSD",
