@@ -10,10 +10,16 @@ class Asset:
     """One downloadable file in a release.
 
     name: filename; url: where to get it; size: bytes (0 = unknown); digest: "sha256:..." (or
-    another hashlib name) from the project's checksum file or the host, if given; sig: identifies
-    this exact upload (digest, or upload time + size, or ETag), so an unchanged file is recognized
-    even in a newer listing. edition, cpu, kind: how the file was sorted (Workstation / x86-64 /
-    live...), "" until the sorting for OS Tracker is written (0.1.0).
+    another hashlib name) from the project's checksum file or feed; sig: identifies this exact
+    upload (digest, or upload time + size, or ETag), so an unchanged file is recognized even in
+    a newer listing.
+    edition: the id of the entry's edition it belongs to (from the list); cpu: x86-64 / arm64 /
+    riscv64 / other; kind: installer / netinst / dvd / live / board.
+    checksums: link to the checksum file that lists it (SHA256SUMS...), "" when the digest came
+    with the listing; signature: link to that checksum file's signature (or the file's own,
+    for projects that sign each image), "" if none. folder: a short name for where it came from,
+    used when two folders of one release have checksum files of the same name (Debian's iso-cd
+    and iso-hybrid both have SHA256SUMS).
     """
     name: str
     url: str
@@ -24,14 +30,20 @@ class Asset:
     edition: str = ""
     cpu: str = ""
     kind: str = ""
+    checksums: str = ""
+    signature: str = ""
+    folder: str = ""
+    signs: str = "checksums"  # what the signature covers: "checksums" (the checksum file) or "file"
 
 
 @dataclass
 class Release:
-    """What a fetcher returns for a release.
+    """One release of one release line, as a fetcher finds it.
 
-    version: label shown to you and used to name archived files; key: changes whenever
-    the release changes (so OS Tracker knows it is new); assets: its files.
+    version: label shown to you and used to name archived versions; key: changes whenever
+    the release changes (so OS Tracker knows it is new); assets: its files; line: the release
+    line ("13" for Debian 13.8.0; "testing" or "rolling" for those channels); channel: stable /
+    testing / rolling.
     """
     version: str              # human readable
     key: str                  # changes whenever the files change
@@ -39,6 +51,8 @@ class Release:
     notes: str = ""           # release notes, if the source gives any
     date: str = ""            # release date, YYYY-MM-DD, if known
     url: str = ""             # this release's own page, if known
+    line: str = ""
+    channel: str = "stable"
 
 
 NOTES_LIMIT = 20_000          # characters of release notes kept (some changelogs are huge)

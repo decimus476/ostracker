@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 The OS Tracker authors
 # (copied from Emu Tracker 1.9.1's files.py, see docs/copied-from-emutracker.md)
-"""Archiving old versions, checksum lists, disk space, usage and the keep count."""
+"""Archiving old versions (into _archive/<version>/), checksum lists, disk space, usage and the keep count."""
 import os
 import re
 import shutil
@@ -79,37 +79,29 @@ def write_sums(arch, sums):
     _common.write_safely(path, "".join(f"{h} *{n}\n" for n, h in sorted(sums.items())))
 
 
-def archive_or_delete(path, old_version, prune, sha256=None, keep=None):
-    """Retire an old file: delete it, or move it to _archive/ next to it. An archived file's
-    SHA-256 (the one recorded when it was downloaded, or worked out now) is added to
-    _archive/checksums.sha256, so verify can check it later. `keep`: the release line's keep
-    count, applied afterwards (None = keep every old version).
-    TODO 0.1.0: archive into _archive/<version>/ folders (docs/roadmap.md, Folders)."""
+ARCHIVE = "_archive"
+
+
+def archive_file(path, old_version, sha256=None):
+    """Move an old file to the _archive folder beside it, into a folder for its version:
+    13/debian-13.7.0-amd64-netinst.iso -> 13/_archive/13.7.0/debian-13.7.0-amd64-netinst.iso.
+    Its SHA-256 (the one recorded when it was downloaded, or worked out now) goes in that version
+    folder's checksums.sha256, so verify can check it later. Returns the new path."""
     if not path.exists():
-        return
-    if prune:
-        _remove(path)
-        _logs.LOG.info(f"deleted {path}")
-        return
-    arch = path.parent / "_archive"
-    arch.mkdir(exist_ok=True)
-    target = arch / f"{safe_name(old_version)}__{path.name}"
+        return None
+    folder = path.parent / ARCHIVE / safe_name(old_version)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / path.name
     if target.exists():
-        if path.is_file() and target.is_file() and target.stat().st_size == path.stat().st_size:
-            _remove(target)                  # the same file archived before
-        else:                                # a different build with the same version name
-            stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d_%H%M%S")
-            target = arch / f"{safe_name(old_version)}_{stamp}__{path.name}"
-            if target.exists():
-                _remove(target)
+        _remove(target)                      # the same file archived before
     shutil.move(str(path), str(target))
-    os.utime(target)                     # archive time = now (used by the keep-last-N limit)
+    os.utime(folder)                         # archive time = now (the keep count goes by it)
     _logs.LOG.info(f"archived {path} -> {target}")
-    if target.is_file():
-        sums = read_sums(arch)
+    if target.is_file() and sha256 is not False:
+        sums = read_sums(folder)
         sums[target.name] = sha256 or _download.sha256_of(target)
-        write_sums(arch, sums)
-    prune_archive(arch, keep)
+        write_sums(folder, sums)
+    return target
 
 
 def path_size(path):
@@ -134,7 +126,7 @@ def folder_usage(folder):
     inside an _archive folder, everything else counts as current."""
     current = archived = 0
     for dp, _dirs, files in os.walk(folder):
-        old = "_archive" in Path(dp).relative_to(folder).parts
+        old = ARCHIVE in Path(dp).relative_to(folder).parts
         for f in files:
             try:
                 n = os.lstat(os.path.join(dp, f)).st_size
@@ -147,31 +139,30 @@ def folder_usage(folder):
     return current, archived
 
 
+def archived_versions(arch):
+    """The version folders in an _archive folder, newest (most recently archived) first."""
+    if not arch.is_dir():
+        return []
+    folders = [p for p in arch.iterdir() if p.is_dir() and not p.is_symlink()]
+    return sorted(folders, key=lambda p: p.lstat().st_mtime, reverse=True)
+
+
 def prune_archive(arch, keep=None, dry_run=False):
     """Keep only the newest `keep` versions in an _archive folder (None = keep them all: a
-    release line without a keep count keeps everything; 0 = keep none). Files are named
-    '<version>__<file>', so everything with one prefix is one version. Returns
+    release line without a keep count keeps everything; 0 = keep none). Returns
     [(version, bytes)] removed (with dry_run: that would be)."""
-    if keep is None or not arch.is_dir():
+    if keep is None:
         return []
-    groups = {}
-    for p in arch.iterdir():
-        groups.setdefault(p.name.split("__", 1)[0] if "__" in p.name else p.name, []).append(p)
-    groups.pop(ARCHIVE_SUMS, None)       # the checksum list isn't a version
-    newest_first = sorted(groups, key=lambda v: max(p.lstat().st_mtime for p in groups[v]), reverse=True)
-    if not newest_first[keep:]:
-        return []
-    gone = [(ver, sum(path_size(p) for p in groups[ver])) for ver in newest_first[keep:]]
+    old = archived_versions(arch)[keep:]
+    gone = [(p.name, path_size(p)) for p in old]
     if dry_run:
         return gone
-    sums = read_sums(arch)
-    for ver in newest_first[keep:]:
-        for p in groups[ver]:
-            _remove(p)
-            sums.pop(p.name, None)
-            _logs.LOG.info(f"removed archived {p} (keeping the last {keep} versions)")
-        print(f"    (removed archived version {ver}: keeping the last {keep})")
-    write_sums(arch, sums)
+    for p in old:
+        _remove(p)
+        _logs.LOG.info(f"removed archived version {p} (keeping the last {keep})")
+        print(f"    (removed archived version {p.name}: keeping the last {keep})")
+    if arch.is_dir() and not any(arch.iterdir()):
+        arch.rmdir()
     return gone
 
 

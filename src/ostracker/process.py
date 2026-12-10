@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 The OS Tracker authors
+"""Updating one entry: what's wanted (plan), then fetching it (run).
+
+    plan(eid, entry, settings, root)      -> Plan: the releases and files wanted, per release line
+    run(plan, settings, root, ...)        -> [Outcome]: downloads, checks, archives, saves the manifest
+
+The steps for each release line:
+ 1. The fetcher lists the release; only files of followed editions and CPU types are wanted.
+ 2. A rolling build newer than the one on disk waits until the entry's download frequency says
+    it's due (monthly by default).
+ 3. Each wanted file needs a published checksum: from the release feed, or from the checksum file
+    the project publishes next to it, whose signature is checked first (checks.py).
+ 4. Files are downloaded (resuming, checked against that checksum); a project that signs each
+    image (Arch) has the image's own signature checked too.
+ 5. The checksum files, signatures and new images take their place in the line's folder; the
+    previous version's files move to _archive/<version>/; the line's keep count is applied.
+ 6. A line that has reached end of life has its files moved to its archive.
+Everything that changes the folders runs inside the collection lock.
+"""
+import shutil
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+SMALL_LIMIT = 4 * 1024 * 1024        # checksum files and signatures are never bigger than this
+
+
+@dataclass
+class Plan:
+    eid: str
+    entry: dict
+    folder: object                                # the entry's folder (Path)
+    manifest: dict
+    releases: list = field(default_factory=list)  # [(Release, [Asset wanted])]
+    waiting: list = field(default_factory=list)   # [(Release, "due on YYYY-MM-DD")]: rolling, not due yet
+    ended: list = field(default_factory=list)     # release lines on disk that reached end of life
+    errors: list = field(default_factory=list)    # [(channel, message)]
+
+
+@dataclass
+class Outcome:
+    eid: str
+    line: str
+    version: str
+    downloaded: list = field(default_factory=list)   # [(name, bytes)]
+    failed: list = field(default_factory=list)       # [(name, message)]
+    archived: list = field(default_factory=list)     # [name]
+    note: str = ""
+
+
+def rp_of(release, asset):
+    """A file's path in the entry's folder: <line>/<name>."""
+    return f"{release.line}/{asset.name}"
+
+
+def plan(eid, entry, settings, root, today=None):
+    """What following `eid` means now. Network errors become Plan.errors, per channel."""
+    today = today or date.today()
+    folder = _folders.entry_folder(root, settings, eid, entry)
+    manifest = _manifest.load_manifest(folder)
+    p = Plan(eid, entry, folder, manifest)
+    follow = settings["follow"].get(eid) or {}
+    cpus = [c for c in settings.get("cpu") or ["x86-64"] if c in _lists.CPU_TYPES]
+    editions = set(follow.get("editions") or [_lists.main_edition(entry)])
+    lines = follow.get("lines")
+    line_ok = _eol.line_filter(entry, today.isoformat()) if lines is None else (lambda line, v: line in lines)
+    seen_lines = set()
+    for channel in follow.get("channels") or [_lists.first_channel(entry)]:
+        spec = entry["channels"].get(channel)
+        if spec is None:
+            p.errors.append((channel, f"{entry['name']} has no {channel} channel"))
+            continue
+        try:
+            releases = _sources.FETCHERS[spec["source"]](eid, entry, channel, spec, _sources.Want(cpus, line_ok))
+        except Exception as e:
+            p.errors.append((channel, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)))
+            continue
+        for r in releases:
+            seen_lines.add(r.line)
+            wanted = [a for a in r.assets if a.edition in editions]
+            state = _manifest.channel_state(manifest, r.line)
+            if channel == "rolling" and state.get("version") and state["version"] != r.version and state.get("downloaded"):
+                due = datetime.fromisoformat(state["downloaded"]).date() + timedelta(days=_settings.frequency_days(settings, eid))
+                if today < due:
+                    p.waiting.append((r, due.isoformat()))
+                    continue
+            p.releases.append((r, wanted))
+    if not p.errors:                    # only when the sources answered: a line no longer listed
+        for line in manifest:           # and past its end of life is retired
+            if line[:1].isdigit() and line not in seen_lines and _eol.supported(entry, line, "", today.isoformat()) is False:
+                p.ended.append(line)
+    return p
+
+
+def todo(p, release, wanted):
+    """The wanted files that aren't on disk yet (or are, but from a different upload)."""
+    state = _manifest.channel_state(p.manifest, release.line)
+    out = []
+    for a in wanted:
+        rec = state["files"].get(rp_of(release, a))
+        if not (p.folder / rp_of(release, a)).is_file() or rec is None or (a.sig and rec.get("sig") != a.sig):
+            out.append(a)
+    return out
+
+
+def fetch_small(url):
+    """A checksum file or signature, as bytes."""
+    with _net.http_open(url) as r:
+        data = r.read(SMALL_LIMIT + 1)
+    if len(data) > SMALL_LIMIT:
+        raise RuntimeError(f"{url} is far too big for a checksum file or signature")
+    return data
+
+
+def sidecar_names(release):
+    """{url: file name} for the checksum files and signatures saved beside a release's images.
+    Two folders' files with the same name (Debian's iso-cd/SHA256SUMS and iso-hybrid/SHA256SUMS)
+    are told apart by their folder: iso-cd_SHA256SUMS."""
+    urls = {}
+    for a in release.assets:
+        for url in (a.checksums, a.signature if a.signs == "checksums" else ""):
+            if url:
+                urls[url] = a.folder
+    base = {u: u.rsplit("/", 1)[-1] for u in urls}
+    counts = {}
+    for name in base.values():
+        counts[name] = counts.get(name, 0) + 1
+    return {u: (f"{urls[u]}_{n}" if counts[n] > 1 and urls[u] else n) for u, n in base.items()}
+
+
+def _checked_sums(p, url, sig_url, cache, tmp):
+    """(parsed checksums, signature status) for a checksum file; fetched and checked once per run."""
+    if url not in cache:
+        data = fetch_small(url)
+        path = tmp / f"sums{len(cache)}"
+        path.write_bytes(data)
+        status = "none"
+        if sig_url:
+            sig = tmp / f"sig{len(cache)}"
+            sig.write_bytes(fetch_small(sig_url))
+            status = _checks.verify_signature(path, sig, p.entry)       # raises BadSignature
+        cache[url] = (_checks.parse_checksums(data.decode("utf-8", "replace")), status, path,
+                      tmp / f"sig{len(cache)}" if sig_url else None)
+    return cache[url]
+
+
+def run(p, settings, root, progress_cls=None, dry_run=False, today=None):
+    """Fetch what the plan wants. Returns [Outcome], one per release line touched."""
+    progress_cls = progress_cls or _download.Progress
+    today = today or date.today()
+    outcomes = []
+    with _lock.COLLECTION_LOCK.hold(root):
+        for release, wanted in p.releases:
+            outcomes.append(_run_release(p, settings, release, wanted, progress_cls, dry_run, today))
+        for line in p.ended:
+            outcomes.append(_retire_line(p, line, dry_run))
+        if not dry_run and (any(o.downloaded or o.archived for o in outcomes) or p.releases):
+            for release, _ in p.releases:
+                st = _manifest.channel_state(p.manifest, release.line)
+                st["checked"] = today.isoformat()
+                p.manifest[release.line] = st
+            _manifest.save_manifest(p.folder, p.manifest)
+    return outcomes
+
+
+def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
+    out = Outcome(p.eid, release.line, release.version)
+    state = _manifest.channel_state(p.manifest, release.line)
+    need = todo(p, release, wanted)
+    if not need:
+        out.note = "up to date"
+        if not dry_run:
+            _apply_keep(p, settings, release.line, out)
+        return out
+    if dry_run:
+        out.note = "would download: " + ", ".join(a.name for a in need)
+        return out
+    line_dir = p.folder / release.line
+    line_dir.mkdir(parents=True, exist_ok=True)
+    tmp = line_dir / ".ostracker-tmp"
+    tmp.mkdir(exist_ok=True)
+    try:
+        # Checksums first: a file without a published checksum isn't downloaded at all.
+        cache, ready = {}, []
+        for a in need:
+            try:
+                if a.checksums:
+                    sums, _status, _path, _sig = _checked_sums(p, a.checksums, a.signature if a.signs == "checksums" else "", cache, tmp)
+                    a.digest = a.digest or sums.get(a.name, "")
+                if not a.digest:
+                    raise RuntimeError("no published checksum for it")
+                ready.append(a)
+            except Exception as e:
+                out.failed.append((a.name, str(e)))
+        problem = _files.check_disk_space(line_dir, [(a, None) for a in ready])
+        if problem:
+            out.failed += [(a.name, problem) for a in ready]
+            return out
+        delivered = set()
+        with progress_cls([a.size or 0 for a in ready]) as progress:
+            for a in ready:
+                try:
+                    part, sha = _download.download_part(a, line_dir, progress)
+                    status = "none"
+                    if a.checksums:
+                        status = cache[a.checksums][1]
+                    if a.signs == "file" and a.signature:
+                        sig = tmp / (a.name + ".sig")
+                        sig.write_bytes(fetch_small(a.signature))
+                        try:
+                            status = _checks.verify_signature(part, sig, p.entry)
+                        except _checks.BadSignature:
+                            part.unlink(missing_ok=True)
+                            raise
+                        shutil.copyfile(sig, line_dir / (a.name + ".sig"))
+                        state.setdefault("sidecars", {})[a.name + ".sig"] = release.version
+                    dest = line_dir / a.name
+                    part.replace(dest)
+                    state["files"][rp_of(release, a)] = {
+                        "key": release.key, "version": release.version, "sig": a.sig, "sha256": sha,
+                        "edition": a.edition, "cpu": a.cpu, "signature": status}
+                    delivered.add((a.edition, a.cpu))
+                    out.downloaded.append((a.name, dest.stat().st_size))
+                    _logs.LOG.info(f"downloaded {dest} (signature: {status})")
+                except Exception as e:
+                    out.failed.append((a.name, str(e)))
+                    _logs.LOG.error(f"{p.eid}: {a.name}: {e}")
+        # Older versions of what was just delivered move to the archive
+        for rp, rec in list(state["files"].items()):
+            if rec.get("version") != release.version and (rec.get("edition"), rec.get("cpu")) in delivered:
+                if _files.archive_file(p.folder / rp, rec["version"], rec.get("sha256")):
+                    out.archived.append(rp)
+                del state["files"][rp]
+        # The checksum files and signatures that cover what's on disk now. An older one goes to
+        # the archive with its version when nothing on disk needs it any more, or when this
+        # release's file of the same name is about to replace it.
+        names = sidecar_names(release)
+        incoming = {names[url] for url in cache}
+        incoming |= {names[a.signature] for a in release.assets
+                     if a.signs == "checksums" and a.checksums in cache and a.signature in names}
+        old_versions = {rec.get("version") for rec in state["files"].values()} | {release.version}
+        for name, version in list(state.get("sidecars", {}).items()):
+            if version != release.version and (version not in old_versions or name in incoming):
+                if _files.archive_file(line_dir / name, version):
+                    out.archived.append(f"{release.line}/{name}")
+                del state["sidecars"][name]
+        for url, (_sums, _status, path, sig) in cache.items():
+            shutil.copyfile(path, line_dir / names[url])
+            state.setdefault("sidecars", {})[names[url]] = release.version
+            sig_url = next((a.signature for a in release.assets if a.checksums == url and a.signs == "checksums"), "")
+            if sig and sig_url:
+                shutil.copyfile(sig, line_dir / names[sig_url])
+                state["sidecars"][names[sig_url]] = release.version
+        if not out.failed:
+            state.update(channel=release.channel, version=release.version, key=release.key,
+                         downloaded=today.isoformat())
+        p.manifest[release.line] = state
+        _apply_keep(p, settings, release.line, out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
+def _apply_keep(p, settings, line, out):
+    keep = settings["keep"].get(f"{p.eid}/{line}")
+    arch = p.folder / line / _files.ARCHIVE
+    if keep is None:
+        if _files.archived_versions(arch):
+            out.note = (out.note + "; " if out.note else "") + "no keep count set (keeping every old version)"
+        return
+    _files.prune_archive(arch, keep)
+
+
+def _retire_line(p, line, dry_run):
+    """A release line that reached end of life: its current files go to its archive."""
+    state = _manifest.channel_state(p.manifest, line)
+    out = Outcome(p.eid, line, state.get("version", ""), note="end of life: moved to the archive")
+    if dry_run:
+        out.note = "end of life: would move to the archive"
+        return out
+    for rp, rec in state["files"].items():
+        if _files.archive_file(p.folder / rp, rec.get("version") or "old", rec.get("sha256")):
+            out.archived.append(rp)
+    for name, version in state.get("sidecars", {}).items():
+        if _files.archive_file(p.folder / line / name, version):
+            out.archived.append(f"{line}/{name}")
+    del p.manifest[line]
+    return out
+
+
+from . import (checks as _checks, download as _download, eol as _eol, files as _files,  # noqa: E402,F401
+               folders as _folders, lists as _lists, lock as _lock, logs as _logs, manifest as _manifest,
+               net as _net, settings as _settings, sources as _sources)

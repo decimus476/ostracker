@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 The OS Tracker authors
+"""An update from start to finish, against a small web server on this computer that looks like a
+Debian mirror: version folders, a listing, SHA256SUMS and its signature. Nothing goes online;
+signatures are checked by a stand-in (sqv and gpg aren't needed).
+
+Run from the project folder:  python3 -m unittest discover -s tests
+"""
+import _isolate  # noqa: F401  (first: throwaway settings folders)
+import hashlib
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from ostracker import tracker as T  # noqa: E402
+
+
+class Mirror(BaseHTTPRequestHandler):
+    """Serves server.files ({path: bytes}); a folder path lists the names below it."""
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        files = self.server.files
+        self.server.requests.append(self.path)
+        if self.path in files:
+            body, ctype = files[self.path], "application/octet-stream"
+        elif self.path.endswith("/") and any(p.startswith(self.path) for p in files):
+            names = sorted({p[len(self.path):].split("/")[0] + ("/" if "/" in p[len(self.path):] else "")
+                            for p in files if p.startswith(self.path)})
+            body = ("<html><body><a href=\"?C=N;O=D\">Name</a> <a href=\"../\">Parent</a>"
+                    + "".join(f'<a href="{n}">{n}</a>' for n in names) + "</body></html>").encode()
+            ctype = "text/html"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def image(version):
+    return f"pretend ISO {version}".encode() * 100
+
+
+class Update(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Mirror)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.server.files, self.server.requests = {}, []
+        self.entry = {
+            "name": "Debian", "kind": "linux", "section": "distributions",
+            "eol": {"13": "2099-01-01", "12": "2001-01-01"},
+            "keys": {"file": "debian.asc", "fingerprints": []},
+            "cpu": {"x86-64": "amd64"},
+            "editions": [{"id": "netinst", "name": "Net install", "kind": "netinst",
+                          "match": r"-netinst\.iso$", "main": True},
+                         {"id": "dvd", "name": "DVD", "kind": "dvd", "match": r"-DVD-1\.iso$"}],
+            "channels": {"stable": {"source": "mirror",
+                                    "versions": [{"index": self.base + "/debian-cd/", "match": r"^(\d+\.\d+\.\d+)/$"}],
+                                    "line": r"^(\d+)\.",
+                                    "folders": ["{index}{version}/{cpu}/iso-cd/"],
+                                    "checksums": "SHA256SUMS", "signature": "SHA256SUMS.sign"}}}
+        self.settings = dict(T.DEFAULTS, root=str(self.root), follow={"debian": {"channels": ["stable"],
+                             "editions": ["netinst"], "lines": None}}, keep={}, frequency={})
+        self.signatures = []
+        for p in (mock.patch.dict(os.environ, {"no_proxy": "127.0.0.1"}),
+                  mock.patch("builtins.print"),
+                  mock.patch.object(T, "verify_signature", self.fake_verify),
+                  mock.patch.object(sys.modules["ostracker.download"].time, "sleep")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.publish("13.7.0")
+
+    def fake_verify(self, data, sig, entry, keys_dir=None):
+        self.signatures.append((Path(data).read_bytes(), Path(sig).read_bytes()))
+        if Path(sig).read_bytes() != b"good signature":
+            raise T.BadSignature("bad signature (test)")
+        return "ok"
+
+    def publish(self, version, sums=None, sig=b"good signature"):
+        folder = f"/debian-cd/{version}/amd64/iso-cd/"
+        name = f"debian-{version}-amd64-netinst.iso"
+        data = image(version)
+        self.server.files[folder + name] = data
+        self.server.files[folder + f"debian-{version}-amd64-netinst.iso.log"] = b"log"
+        text = sums if sums is not None else f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+        self.server.files[folder + "SHA256SUMS"] = text.encode()
+        self.server.files[folder + "SHA256SUMS.sign"] = sig
+        return name
+
+    def update(self, today=None):
+        p = T.plan("debian", self.entry, self.settings, self.root, today=today)
+        self.assertEqual(p.errors, [])
+        return p, T.run(p, self.settings, self.root, progress_cls=Quiet, today=today)
+
+    @property
+    def folder(self):
+        return self.root / "linux" / "debian"
+
+    def test_first_update(self):
+        p, (o,) = self.update()
+        f = self.folder / "13" / "debian-13.7.0-amd64-netinst.iso"
+        self.assertEqual(f.read_bytes(), image("13.7.0"))
+        self.assertEqual([n for n, _ in o.downloaded], [f.name])
+        self.assertTrue((self.folder / "13" / "SHA256SUMS").is_file())          # saved beside it
+        self.assertTrue((self.folder / "13" / "SHA256SUMS.sign").is_file())
+        rec = T.load_manifest(self.folder)["13"]["files"]["13/" + f.name]
+        self.assertEqual((rec["sha256"], rec["signature"], rec["edition"]),
+                         (hashlib.sha256(image("13.7.0")).hexdigest(), "ok", "netinst"))
+        self.assertIn("13/" + f.name, T.read_sums(self.folder))                 # checksums.sha256
+        self.assertFalse((self.folder / "13" / ".ostracker-tmp").exists())
+        self.assertFalse(any(".log" in r for r in self.server.requests))         # not an edition
+
+    def test_nothing_new_downloads_nothing(self):
+        self.update()
+        self.server.requests = []
+        p, (o,) = self.update()
+        self.assertEqual((o.downloaded, o.note), ([], "up to date"))
+        self.assertFalse(any(r.endswith(".iso") for r in self.server.requests))
+
+    def test_new_version_archives_the_old_one(self):
+        self.update()
+        self.publish("13.8.0")
+        p, (o,) = self.update()
+        line = self.folder / "13"
+        self.assertTrue((line / "debian-13.8.0-amd64-netinst.iso").is_file())
+        old = line / "_archive" / "13.7.0"
+        self.assertTrue((old / "debian-13.7.0-amd64-netinst.iso").is_file())
+        self.assertTrue((old / "SHA256SUMS").is_file())                          # the old checksum file too
+        self.assertFalse((line / "debian-13.7.0-amd64-netinst.iso").exists())
+        self.assertIn("no keep count set", o.note)
+        self.assertEqual(T.load_manifest(self.folder)["13"]["version"], "13.8.0")
+
+    def test_keep_count(self):
+        self.settings["keep"]["debian/13"] = 0
+        self.update()
+        self.publish("13.8.0")
+        self.update()
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+
+    def test_wrong_checksum(self):
+        self.server.files.clear()
+        self.publish("13.7.0", sums="0" * 64 + "  debian-13.7.0-amd64-netinst.iso\n")
+        p, (o,) = self.update()
+        self.assertIn("checksum", o.failed[0][1])
+        self.assertEqual(list((self.folder / "13").glob("*.iso*")), [])
+        self.assertNotIn("version", T.load_manifest(self.folder).get("13", {}))   # tried again next time
+
+    def test_no_published_checksum_no_download(self):
+        self.server.files.clear()
+        self.publish("13.7.0", sums="")
+        p, (o,) = self.update()
+        self.assertIn("no published checksum", o.failed[0][1])
+        self.assertFalse(any(r.endswith(".iso") for r in self.server.requests))
+
+    def test_bad_signature_no_download(self):
+        self.server.files.clear()
+        self.publish("13.7.0", sig=b"forged")
+        p, (o,) = self.update()
+        self.assertIn("bad signature", o.failed[0][1])
+        self.assertFalse(any(r.endswith(".iso") for r in self.server.requests))
+
+    def test_end_of_life_line_is_archived(self):
+        line12 = self.folder / "12"
+        line12.mkdir(parents=True)
+        (line12 / "debian-12.15.0-amd64-netinst.iso").write_bytes(b"twelve")
+        T.save_manifest(self.folder, {"12": {"version": "12.15.0", "files": {
+            "12/debian-12.15.0-amd64-netinst.iso": {"version": "12.15.0", "sha256": "a" * 64}}}})
+        p, outcomes = self.update(today=date(2026, 12, 10))
+        self.assertEqual(p.ended, ["12"])
+        self.assertTrue((line12 / "_archive" / "12.15.0" / "debian-12.15.0-amd64-netinst.iso").is_file())
+        self.assertNotIn("12", T.load_manifest(self.folder))
+
+    def test_rolling_waits_until_due(self):
+        self.entry["channels"] = {"rolling": self.entry["channels"]["stable"]}
+        self.entry["channels"]["rolling"]["line"] = r"^()"            # every version is one line
+        self.settings["follow"]["debian"]["channels"] = ["rolling"]
+        self.update(today=date(2026, 12, 1))
+        self.publish("13.8.0")
+        p, outcomes = self.update(today=date(2026, 12, 10))             # monthly: not yet
+        self.assertEqual([(r.version, due) for r, due in p.waiting], [("13.8.0", "2026-12-31")])
+        p, (o,) = self.update(today=date(2027, 1, 2))
+        self.assertEqual([n for n, _ in o.downloaded], ["debian-13.8.0-amd64-netinst.iso"])
+
+    def test_explain_changes_nothing(self):
+        p = T.plan("debian", self.entry, self.settings, self.root)
+        (r, wanted), = p.releases
+        self.assertEqual([a.name for a in T.todo(p, r, wanted)], ["debian-13.7.0-amd64-netinst.iso"])
+        self.assertFalse(self.folder.exists())
+
+
+class Quiet:
+    """Stands in for the progress bars."""
+    def __init__(self, sizes):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def start(self, *a, **k):
+        pass
+
+    def update(self, *a):
+        pass
+
+    def finish(self, *a, **k):
+        pass
+
+    def status(self, *a):
+        pass
+
+    def print_above(self, text):
+        pass
+
+
+if __name__ == "__main__":
+    unittest.main()

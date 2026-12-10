@@ -23,6 +23,16 @@ is an error.
     download   download_part (resume + verify) and the progress bars
     manifest   manifest.json and checksums.sha256 per entry
     delete     an entry's files, and deleting them by hand
+    keys       signing key files: the fingerprints in them
+    lists      the list (definitions/os.json): loading and checking entries
+    sorting    which edition a file belongs to
+    sources    fetchers: one per way projects publish (FETCHERS), Want
+    eol        which release lines are supported (endoflife.date, the list's own dates)
+    checks     checksum files, signatures (sqv / gpg)
+    settings   settings.json: what you follow and how
+    folders    the folder layout: <main folder>/<kind>/<entry>/<line>/
+    process    plan() and run(): updating one entry
+    cli        the command line: main()
 """
 import importlib
 import inspect
@@ -30,7 +40,8 @@ import sys
 import types
 
 MODULES = ("common", "logs", "model", "net", "programs", "appdata", "tokens", "lock", "files",
-           "download", "manifest", "delete")
+           "download", "manifest", "delete", "keys", "lists", "sorting", "sources", "eol", "checks", "settings", "folders",
+           "process", "cli")
 
 
 def _owned(module):

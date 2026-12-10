@@ -1,0 +1,425 @@
+{
+  "schema": 1,
+  "app_version": "0.0.0",
+  "entries": {
+    "debian": {
+      "name": "Debian",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.debian.org/",
+      "eol": "debian",
+      "keys": {
+        "file": "debian.asc",
+        "fingerprints": [
+          "DF9B9C49EAA9298432589D76DA87E80D6294BE9B",
+          "F41D30342F3546695F65C66942468F4009EA8AC3"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64",
+        "arm64": "arm64",
+        "riscv64": "riscv64"
+      },
+      "editions": [
+        {
+          "id": "netinst",
+          "name": "Net install",
+          "kind": "netinst",
+          "match": "^debian-[\\d.]+-[a-z0-9]+-netinst\\.iso$",
+          "main": true
+        },
+        {
+          "id": "dvd",
+          "name": "Full DVD (first disc)",
+          "kind": "dvd",
+          "match": "^debian-[\\d.]+-[a-z0-9]+-DVD-1\\.iso$"
+        },
+        {
+          "id": "live-gnome",
+          "name": "Live GNOME",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-gnome\\.iso$"
+        },
+        {
+          "id": "live-kde",
+          "name": "Live KDE",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-kde\\.iso$"
+        },
+        {
+          "id": "live-xfce",
+          "name": "Live Xfce",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-xfce\\.iso$"
+        },
+        {
+          "id": "live-cinnamon",
+          "name": "Live Cinnamon",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-cinnamon\\.iso$"
+        },
+        {
+          "id": "live-mate",
+          "name": "Live MATE",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-mate\\.iso$"
+        },
+        {
+          "id": "live-lxqt",
+          "name": "Live LXQt",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-lxqt\\.iso$"
+        },
+        {
+          "id": "live-lxde",
+          "name": "Live LXDE",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-lxde\\.iso$"
+        },
+        {
+          "id": "live-standard",
+          "name": "Live standard (no desktop)",
+          "kind": "live",
+          "match": "^debian-live-[\\d.]+-[a-z0-9]+-standard\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.debian.org/cdimage/archive/",
+              "match": "^(\\d+\\.\\d+\\.\\d+)/$"
+            },
+            {
+              "index": "https://cdimage.debian.org/debian-cd/",
+              "match": "^(\\d+\\.\\d+\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "folders": [
+            "{index}{version}/{cpu}/iso-cd/",
+            "{index}{version}/{cpu}/iso-dvd/",
+            "{index}{version}-live/{cpu}/iso-hybrid/"
+          ],
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.sign"
+        }
+      },
+      "why": "Keys and fingerprints from https://www.debian.org/CD/verify (the testing key signs the weekly builds, for the rolling channel later). Old point releases live in cdimage/archive/."
+    },
+    "archlinux": {
+      "name": "Arch Linux",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://archlinux.org/",
+      "keys": {
+        "file": "archlinux.asc",
+        "fingerprints": [
+          "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+          "4AA4767BBC9C4B1D18AE28B77F2D434B9741E8AC"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "iso",
+          "name": "Live installer",
+          "kind": "live",
+          "match": "^archlinux-\\d{4}\\.\\d{2}\\.\\d{2}-x86_64\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "rolling": {
+          "source": "archlinux",
+          "feed": "https://archlinux.org/releng/releases/json/",
+          "mirror": "https://geo.mirror.pkgbuild.com"
+        }
+      },
+      "why": "Signed by the release engineer named in the feed (pgp_fingerprint); key from Arch's WKD (openpgpkey.archlinux.org, pierre@archlinux.org). geo.mirror.pkgbuild.com is Arch's own CDN mirror."
+    },
+    "fedora": {
+      "name": "Fedora",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://fedoraproject.org/",
+      "eol": "fedora",
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64"
+      },
+      "editions": [
+        {
+          "id": "workstation",
+          "name": "Workstation",
+          "kind": "live",
+          "match": "^Fedora-Workstation-Live-.*\\.iso$",
+          "main": true
+        },
+        {
+          "id": "kde",
+          "name": "KDE Plasma Desktop",
+          "kind": "live",
+          "match": "^Fedora-KDE-Desktop-Live-.*\\.iso$"
+        },
+        {
+          "id": "server-dvd",
+          "name": "Server (DVD)",
+          "kind": "dvd",
+          "match": "^Fedora-Server-dvd-.*\\.iso$"
+        },
+        {
+          "id": "server-netinst",
+          "name": "Server (net install)",
+          "kind": "netinst",
+          "match": "^Fedora-Server-netinst-.*\\.iso$"
+        },
+        {
+          "id": "everything-netinst",
+          "name": "Everything (net install)",
+          "kind": "netinst",
+          "match": "^Fedora-Everything-netinst-.*\\.iso$"
+        },
+        {
+          "id": "silverblue",
+          "name": "Silverblue",
+          "kind": "installer",
+          "match": "^Fedora-Silverblue-Installer-.*\\.iso$"
+        },
+        {
+          "id": "kinoite",
+          "name": "Kinoite",
+          "kind": "installer",
+          "match": "^Fedora-Kinoite-Installer-.*\\.iso$"
+        },
+        {
+          "id": "cosmic-atomic",
+          "name": "COSMIC Atomic",
+          "kind": "installer",
+          "match": "^Fedora-CosmicAtomic-Installer-.*\\.iso$"
+        },
+        {
+          "id": "sway-atomic",
+          "name": "Sway Atomic",
+          "kind": "installer",
+          "match": "^Fedora-SwayAtomic-Installer-.*\\.iso$"
+        },
+        {
+          "id": "budgie-atomic",
+          "name": "Budgie Atomic",
+          "kind": "installer",
+          "match": "^Fedora-BudgieAtomic-Installer-.*\\.iso$"
+        },
+        {
+          "id": "budgie",
+          "name": "Budgie spin",
+          "kind": "live",
+          "match": "^Fedora-Budgie-Live-.*\\.iso$"
+        },
+        {
+          "id": "cinnamon",
+          "name": "Cinnamon spin",
+          "kind": "live",
+          "match": "^Fedora-Cinnamon-Live-.*\\.iso$"
+        },
+        {
+          "id": "cosmic",
+          "name": "COSMIC spin",
+          "kind": "live",
+          "match": "^Fedora-COSMIC-Live-.*\\.iso$"
+        },
+        {
+          "id": "lxde",
+          "name": "LXDE spin",
+          "kind": "live",
+          "match": "^Fedora-LXDE-Live-.*\\.iso$"
+        },
+        {
+          "id": "lxqt",
+          "name": "LXQt spin",
+          "kind": "live",
+          "match": "^Fedora-LXQt-Live-.*\\.iso$"
+        },
+        {
+          "id": "mate",
+          "name": "MATE spin",
+          "kind": "live",
+          "match": "^Fedora-MATE_Compiz-Live-.*\\.iso$"
+        },
+        {
+          "id": "sway",
+          "name": "Sway spin",
+          "kind": "live",
+          "match": "^Fedora-Sway-Live-.*\\.iso$"
+        },
+        {
+          "id": "xfce",
+          "name": "Xfce spin",
+          "kind": "live",
+          "match": "^Fedora-Xfce-Live-.*\\.iso$"
+        },
+        {
+          "id": "i3",
+          "name": "i3 spin",
+          "kind": "live",
+          "match": "^Fedora-i3-Live-.*\\.iso$"
+        },
+        {
+          "id": "soas",
+          "name": "Sugar on a Stick spin",
+          "kind": "live",
+          "match": "^Fedora-SoaS-Live-.*\\.iso$"
+        },
+        {
+          "id": "miraclewm",
+          "name": "MiracleWM spin",
+          "kind": "live",
+          "match": "^Fedora-MiracleWM-Live-.*\\.iso$"
+        },
+        {
+          "id": "kde-mobile",
+          "name": "KDE Plasma Mobile spin",
+          "kind": "live",
+          "match": "^Fedora-KDE-Mobile-Live-.*\\.iso$"
+        },
+        {
+          "id": "astronomy-kde",
+          "name": "Astronomy lab",
+          "kind": "live",
+          "match": "^Fedora-Astronomy_KDE-Live-.*\\.iso$"
+        },
+        {
+          "id": "design-suite",
+          "name": "Design Suite lab",
+          "kind": "live",
+          "match": "^Fedora-Design_suite-Live-.*\\.iso$"
+        },
+        {
+          "id": "games",
+          "name": "Games lab",
+          "kind": "live",
+          "match": "^Fedora-Games-Live-.*\\.iso$"
+        },
+        {
+          "id": "jam-kde",
+          "name": "Jam lab",
+          "kind": "live",
+          "match": "^Fedora-Jam_KDE-Live-.*\\.iso$"
+        },
+        {
+          "id": "python-classroom",
+          "name": "Python Classroom lab",
+          "kind": "live",
+          "match": "^Fedora-Python-Classroom-Live-.*\\.iso$"
+        },
+        {
+          "id": "scientific-kde",
+          "name": "Scientific lab",
+          "kind": "live",
+          "match": "^Fedora-Scientific_KDE-Live-.*\\.iso$"
+        },
+        {
+          "id": "security",
+          "name": "Security lab",
+          "kind": "live",
+          "match": "^Fedora-Security-Live-.*\\.iso$"
+        },
+        {
+          "id": "workstation-disk",
+          "name": "Workstation (ARM board image)",
+          "kind": "board",
+          "match": "^Fedora-Workstation-Disk-.*\\.raw\\.xz$"
+        },
+        {
+          "id": "server-disk",
+          "name": "Server (ARM board image)",
+          "kind": "board",
+          "match": "^Fedora-Server-Host-Generic-.*\\.raw\\.xz$"
+        },
+        {
+          "id": "minimal-disk",
+          "name": "Minimal (ARM board image)",
+          "kind": "board",
+          "match": "^Fedora-Minimal-[\\d.-]+\\.aarch64\\.raw\\.xz$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "fedora",
+          "feed": "https://fedoraproject.org/releases.json"
+        },
+        "testing": {
+          "source": "fedora",
+          "feed": "https://fedoraproject.org/releases.json"
+        }
+      },
+      "why": "SHA-256 from releases.json (over HTTPS). Fedora's signed CHECKSUM files aren't checked yet (clearsigned). Cloud, container and IoT images are out of scope."
+    },
+    "freebsd": {
+      "name": "FreeBSD",
+      "kind": "bsd",
+      "section": "distributions",
+      "home": "https://www.freebsd.org/",
+      "eol": "freebsd",
+      "cpu": {
+        "x86-64": "amd64",
+        "arm64": "arm64-aarch64",
+        "riscv64": "riscv-riscv64"
+      },
+      "editions": [
+        {
+          "id": "disc1",
+          "name": "Installer (disc1)",
+          "kind": "installer",
+          "match": "-disc1\\.iso$",
+          "main": true
+        },
+        {
+          "id": "dvd",
+          "name": "DVD",
+          "kind": "dvd",
+          "match": "-dvd1\\.iso$"
+        },
+        {
+          "id": "bootonly",
+          "name": "Boot only (net install)",
+          "kind": "netinst",
+          "match": "-bootonly\\.iso$"
+        },
+        {
+          "id": "mini-memstick",
+          "name": "Mini memstick (net install, USB)",
+          "kind": "netinst",
+          "match": "-mini-memstick\\.img$"
+        },
+        {
+          "id": "memstick",
+          "name": "Memstick (USB installer)",
+          "kind": "installer",
+          "match": "-memstick\\.img$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.freebsd.org/releases/ISO-IMAGES/",
+              "match": "^(\\d+\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "folders": [
+            "{index}{version}/"
+          ],
+          "files": "^FreeBSD-{version}-RELEASE-{cpu}-",
+          "checksums": "CHECKSUM.SHA256-FreeBSD-{version}-RELEASE-{cpu}"
+        }
+      },
+      "why": "FreeBSD signs its checksums only inside the release announcement, so there's no signature file to check. Uncompressed images (.iso/.img), not the .xz copies."
+    }
+  }
+}

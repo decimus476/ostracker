@@ -17,16 +17,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ARCHIVE = "_archive"
-
-
 @dataclass
 class StoredFile:
     path: str                 # from the entry's folder, with "/" (what delete_file takes)
     name: str                 # what's shown: 13/debian-13.3.0-amd64-netinst.iso (an archived one without its version)
     size: int = 0
     version: str = ""
-    channel: str = ""         # "stable" / "testing" / "rolling" for a current file, "" for an older version
+    channel: str = ""         # the release line ("13", "testing", "rolling") of a current file, "" for an older one
     folder: bool = False      # a folder (OS Tracker saves files; kept for listings of odd folders)
 
     @property
@@ -37,7 +34,7 @@ class StoredFile:
 @dataclass
 class Stored:
     folder: Path
-    current: list = field(default_factory=list)   # [(channel, [StoredFile])], channels with files
+    current: list = field(default_factory=list)   # [(line, [StoredFile])], lines with files
     older: list = field(default_factory=list)     # [(version, [StoredFile])], newest first
 
     @property
@@ -51,6 +48,11 @@ class Stored:
     @property
     def empty(self):
         return not self.current and not self.older
+
+
+def _line_order(line):
+    """Numbered lines newest first, then testing, then rolling."""
+    return (0, [-int(n) for n in line.split(".") if n.isdigit()]) if line[:1].isdigit() else (1, line)
 
 
 def _inside(folder, p):
@@ -68,10 +70,10 @@ def archive_folders(folder):
     if not folder.is_dir():
         return []
     out = []
-    for arch in sorted(folder.rglob(ARCHIVE)):
+    for arch in sorted(folder.rglob(_files.ARCHIVE)):
         if not arch.is_dir() or not _inside(folder, arch):
             continue
-        if ARCHIVE in arch.relative_to(folder).parts[:-1]:      # inside an archived folder
+        if _files.ARCHIVE in arch.relative_to(folder).parts[:-1]:      # inside an archived folder
             continue
         out.append(arch)
     return out
@@ -84,7 +86,7 @@ def stored_files(folder):
     if not folder.is_dir():
         return out
     manifest = _manifest.load_manifest(folder)
-    for channel in _manifest.CHANNELS:
+    for channel in sorted(manifest, key=_line_order):
         files = []
         for rp, rec in sorted(_manifest.channel_state(manifest, channel)["files"].items()):
             p = folder / rp
@@ -96,20 +98,17 @@ def stored_files(folder):
     versions = {}                                 # version -> ([StoredFile], newest time)
     for arch in archive_folders(folder):
         sub = arch.parent.relative_to(folder).as_posix()
-        for p in sorted(arch.iterdir()):
-            if p.name == _files.ARCHIVE_SUMS or not _inside(folder, p):
+        for vdir in _files.archived_versions(arch):
+            if not _inside(folder, vdir):
                 continue
-            version, _, name = p.name.partition("__")
-            if not name:
-                version, name = "", p.name
-            try:
-                when = p.lstat().st_mtime
-            except OSError:
-                continue
-            files, newest = versions.get(version, ([], 0))
-            files.append(StoredFile(p.relative_to(folder).as_posix(), name if sub == "." else f"{sub}/{name}",
-                                    _files.path_size(p), version, "", p.is_dir()))
-            versions[version] = (files, max(newest, when))
+            version = vdir.name
+            for p in sorted(vdir.iterdir()):
+                if p.name == _files.ARCHIVE_SUMS or not _inside(folder, p):
+                    continue
+                files, newest = versions.get(version, ([], 0))
+                files.append(StoredFile(p.relative_to(folder).as_posix(), p.name if sub == "." else f"{sub}/{p.name}",
+                                        _files.path_size(p), version, "", p.is_dir()))
+                versions[version] = (files, max(newest, vdir.lstat().st_mtime))
     for version, (files, _) in sorted(versions.items(), key=lambda v: v[1][1], reverse=True):
         out.older.append((version, sorted(files, key=lambda f: f.name)))
     return out

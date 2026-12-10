@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 The OS Tracker authors
+"""The command line: ostracker <command> ...
+
+    folder [PATH]                      show or set the main download folder
+    cpu [TYPE ...]                     show or set the CPU types to download (x86-64 arm64 riscv64)
+    list                               the list, with what you follow
+    follow ID [--edition E ...] [--channel C ...] [--line L ...]
+    unfollow ID
+    keep ID/LINE N|all                 how many old versions a release line keeps
+    frequency ID every|weekly|monthly|quarterly     how often a rolling build is downloaded
+    explain [ID ...]                   what an update would download, without downloading
+    update [ID ...] [--dry-run]        download what's new for followed entries
+"""
+import argparse
+import sys
+
+
+def _entries():
+    entries, problems = _lists.load()
+    for msg in problems:
+        print(f"  (list: {msg}: left out)", file=sys.stderr)
+    return entries
+
+
+def _pick(entries, ids, settings):
+    """The entries named (all followed ones if none); exits on an unknown id."""
+    if not ids:
+        return [(eid, entries[eid]) for eid in settings["follow"] if eid in entries]
+    unknown = [i for i in ids if i not in entries]
+    if unknown:
+        sys.exit(f"Not in the list: {', '.join(unknown)} (see: ostracker list)")
+    return [(i, entries[i]) for i in ids]
+
+
+def cmd_folder(args, settings):
+    if args.path is None:
+        print(settings.get("root") or "No download folder chosen yet: ostracker folder <path>")
+        return 0
+    path = _folders.Path(args.path).expanduser().resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    settings["root"] = str(path)
+    _settings.save_settings(settings)
+    print(f"Download folder: {path}")
+    return 0
+
+
+def cmd_cpu(args, settings):
+    if args.types:
+        bad = [c for c in args.types if c not in _lists.CPU_TYPES]
+        if bad:
+            sys.exit(f"Unknown CPU type: {', '.join(bad)} (choose from {', '.join(_lists.CPU_TYPES)})")
+        settings["cpu"] = list(dict.fromkeys(args.types))
+        _settings.save_settings(settings)
+    print("CPU types: " + ", ".join(settings["cpu"]))
+    return 0
+
+
+def cmd_list(args, settings):
+    entries = _entries()
+    for kind, kname in _lists.KINDS.items():
+        for section, sname in _lists.SECTIONS.items():
+            rows = [(eid, e) for eid, e in entries.items() if e["kind"] == kind and e["section"] == section]
+            if not rows:
+                continue
+            print(f"\n{kname}: {sname}")
+            for eid, e in sorted(rows, key=lambda r: r[1]["name"].lower()):
+                f = settings["follow"].get(eid)
+                mark = "*" if f else " "
+                extra = ""
+                if f:
+                    extra = f"  (following: {', '.join(f.get('channels') or [])}; {', '.join(f.get('editions') or [])})"
+                print(f"  {mark} {eid:<14} {e['name']}{extra}")
+    print("\n* = followed.  Editions and channels: ostracker explain <id> --all")
+    return 0
+
+
+def cmd_follow(args, settings):
+    entries = _entries()
+    (eid, e), = _pick(entries, [args.id], settings)
+    f = settings["follow"].get(eid) or {"channels": [_lists.first_channel(e)],
+                                        "editions": [_lists.main_edition(e)], "lines": None}
+    if args.channel:
+        bad = [c for c in args.channel if c not in e["channels"]]
+        if bad:
+            sys.exit(f"{e['name']} has no {', '.join(bad)} channel (it has {', '.join(e['channels'])})")
+        f["channels"] = list(dict.fromkeys(args.channel))
+    if args.edition:
+        ids = [ed["id"] for ed in e["editions"]]
+        bad = [x for x in args.edition if x not in ids]
+        if bad:
+            sys.exit(f"{e['name']} has no edition {', '.join(bad)}. Its editions: {', '.join(ids)}")
+        f["editions"] = list(dict.fromkeys(args.edition))
+    if args.line:
+        f["lines"] = None if args.line == ["all"] else list(dict.fromkeys(args.line))
+    settings["follow"][eid] = f
+    _settings.save_settings(settings)
+    lines = "every supported release line" if f.get("lines") is None else "lines " + ", ".join(f["lines"])
+    print(f"Following {e['name']}: {', '.join(f['channels'])} channel, editions {', '.join(f['editions'])}, {lines}.")
+    return 0
+
+
+def cmd_unfollow(args, settings):
+    if settings["follow"].pop(args.id, None) is None:
+        sys.exit(f"You don't follow {args.id}.")
+    _settings.save_settings(settings)
+    print(f"No longer following {args.id}. Its files stay where they are.")
+    return 0
+
+
+def cmd_keep(args, settings):
+    if "/" not in args.line:
+        sys.exit("Give the entry and its release line, e.g.  ostracker keep debian/13 3")
+    if args.count == "all":
+        settings["keep"].pop(args.line, None)
+        what = "every old version"
+    else:
+        if not args.count.isdigit():
+            sys.exit("The count is a number (0 = keep no old versions), or all.")
+        settings["keep"][args.line] = int(args.count)
+        what = f"the last {args.count} old version(s)"
+    _settings.save_settings(settings)
+    print(f"{args.line} keeps {what}. (Applied on the next update.)")
+    return 0
+
+
+def cmd_frequency(args, settings):
+    settings["frequency"][args.id] = args.how
+    _settings.save_settings(settings)
+    print(f"{args.id}: a new rolling build is downloaded {args.how if args.how != 'every' else 'every time there is one'}.")
+    return 0
+
+
+def _human(n):
+    return _files.human(n) if n else "size unknown"
+
+
+def cmd_explain(args, settings):
+    entries = _entries()
+    chosen = _pick(entries, args.ids, settings)
+    if not chosen:
+        print("You don't follow anything yet. Start with e.g.  ostracker follow debian")
+        return 0
+    root = settings.get("root") or "."
+    for eid, e in chosen:
+        temp = dict(settings, follow=dict(settings["follow"]))
+        if eid not in temp["follow"] or args.all:
+            temp["follow"][eid] = {"channels": list(e["channels"]) if args.all else [_lists.first_channel(e)],
+                                   "editions": [ed["id"] for ed in e["editions"]] if args.all
+                                   else (settings["follow"].get(eid) or {}).get("editions") or [_lists.main_edition(e)],
+                                   "lines": None}
+        p = _process.plan(eid, e, temp, root)
+        note = "" if eid in settings["follow"] else "  (not followed: showing what following it would mean)"
+        print(f"\n{e['name']} ({eid}){note}")
+        for channel, msg in p.errors:
+            print(f"  {channel}: PROBLEM: {msg}")
+        for r, wanted in p.releases:
+            end = _eol.end_of_life(e, r.line, r.version) if r.channel == "stable" else None
+            support = f", supported until {end}" if end else ""
+            print(f"  {r.line} ({r.channel}): {r.version}{support}")
+            need = {a.name for a in _process.todo(p, r, wanted)}
+            for a in wanted:
+                check = "checksum " + ("from the feed" if not a.checksums else "file")
+                check += ", signature" if a.signature else ", no signature"
+                state = "download" if a.name in need else "have"
+                print(f"    [{state:<8}] {a.name}  ({a.edition}, {a.cpu}, {_human(a.size)}; {check})")
+            if not wanted:
+                print("    (no files for the followed editions and CPU types)")
+        for r, due in p.waiting:
+            print(f"  {r.line}: {r.version} is out; next rolling download due {due}")
+        for line in p.ended:
+            print(f"  {line}: end of life; its files would move to the archive")
+        if args.all:
+            print("  Editions: " + ", ".join(f"{ed['id']}{' (main)' if ed.get('main') else ''}" for ed in e["editions"]))
+            print("  Channels: " + ", ".join(e["channels"]))
+    return 0
+
+
+def cmd_update(args, settings):
+    try:
+        root = _folders.main_folder(settings, args.dir)
+    except _folders.NoFolder as e:
+        sys.exit(str(e))
+    entries = _entries()
+    chosen = _pick(entries, args.ids, settings)
+    if not chosen:
+        print("You don't follow anything yet. Start with e.g.  ostracker follow debian")
+        return 0
+    _logs.setup_log(root)
+    _tokens.load_github_token()
+    if args.no_progress:
+        _download.PROGRESS["enabled"] = False
+    failed = False
+    for eid, e in chosen:
+        if eid not in settings["follow"]:
+            print(f"\n{e['name']}: not followed (ostracker follow {eid})")
+            continue
+        print(f"\n{e['name']}")
+        p = _process.plan(eid, e, settings, root)
+        for channel, msg in p.errors:
+            print(f"  {channel}: PROBLEM: {msg}")
+            failed = True
+        try:
+            outcomes = _process.run(p, settings, root, dry_run=args.dry_run)
+        except _lock.FolderBusy as err:
+            sys.exit(str(err))
+        for o in outcomes:
+            got = sum(n for _, n in o.downloaded)
+            parts = []
+            if o.downloaded:
+                parts.append(f"downloaded {len(o.downloaded)} file(s), {_files.human(got)}")
+            if o.archived:
+                parts.append(f"archived {len(o.archived)} old file(s)")
+            if o.note:
+                parts.append(o.note)
+            print(f"  {o.line}: {o.version}: " + ("; ".join(parts) or "nothing to do"))
+            for name, msg in o.failed:
+                print(f"    FAILED {name}: {msg}")
+                failed = True
+        for r, due in p.waiting:
+            print(f"  {r.line}: {r.version} is out; next rolling download due {due}")
+    return 1 if failed else 0
+
+
+def main(argv=None):
+    _net_prefer_ipv4()
+    ap = argparse.ArgumentParser(prog="ostracker", description="Downloads operating system images "
+                                 "from their official sources and keeps an archive of old versions.")
+    ap.add_argument("--version", action="version", version=f"OS Tracker {_version()}")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="command")
+    s = sub.add_parser("folder", help="show or set the main download folder")
+    s.add_argument("path", nargs="?")
+    s = sub.add_parser("cpu", help="show or set the CPU types to download")
+    s.add_argument("types", nargs="*", metavar="TYPE")
+    sub.add_parser("list", help="the list of systems, with what you follow")
+    s = sub.add_parser("follow", help="follow an entry (or change how)")
+    s.add_argument("id")
+    s.add_argument("--edition", action="append", help="an edition to download (repeat for more)")
+    s.add_argument("--channel", action="append", choices=_lists.CHANNELS, help="stable, testing or rolling")
+    s.add_argument("--line", action="append", help="only this release line (repeat; 'all' = every supported line)")
+    s = sub.add_parser("unfollow", help="stop following an entry (its files stay)")
+    s.add_argument("id")
+    s = sub.add_parser("keep", help="how many old versions a release line keeps")
+    s.add_argument("line", metavar="ID/LINE")
+    s.add_argument("count", metavar="N|all")
+    s = sub.add_parser("frequency", help="how often a rolling build is downloaded")
+    s.add_argument("id")
+    s.add_argument("how", choices=list(_settings.FREQUENCIES))
+    s = sub.add_parser("explain", help="what an update would download, without downloading")
+    s.add_argument("ids", nargs="*", metavar="ID")
+    s.add_argument("--all", action="store_true", help="every channel and edition the entry has")
+    s = sub.add_parser("update", help="download what's new for followed entries")
+    s.add_argument("ids", nargs="*", metavar="ID")
+    s.add_argument("--dry-run", action="store_true", help="only say what would be done")
+    s.add_argument("--dir", help="the main download folder for this run")
+    s.add_argument("--no-progress", action="store_true", help="no progress bars (for logs)")
+    args = ap.parse_args(argv)
+    settings = _settings.load_settings()
+    handler = {"folder": cmd_folder, "cpu": cmd_cpu, "list": cmd_list, "follow": cmd_follow,
+               "unfollow": cmd_unfollow, "keep": cmd_keep, "frequency": cmd_frequency,
+               "explain": cmd_explain, "update": cmd_update}[args.command]
+    return handler(args, settings)
+
+
+def _version():
+    from . import __version__
+    return __version__
+
+
+def _net_prefer_ipv4():
+    """Python can stall on networks with a broken IPv6 route; IPv4 addresses are tried first."""
+    import socket
+    real = socket.getaddrinfo
+
+    def ipv4_first(*a, **k):
+        return sorted(real(*a, **k), key=lambda r: r[0] != socket.AF_INET)
+    if getattr(socket.getaddrinfo, "__name__", "") != "ipv4_first":
+        socket.getaddrinfo = ipv4_first
+
+
+from . import (download as _download, eol as _eol, files as _files, folders as _folders,  # noqa: E402,F401
+               lists as _lists, lock as _lock, logs as _logs, process as _process, settings as _settings,
+               tokens as _tokens)

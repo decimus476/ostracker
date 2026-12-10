@@ -3,18 +3,16 @@
 # (copied from Emu Tracker 1.9.1's manifest.py, see docs/copied-from-emutracker.md)
 """manifest.json and checksums.sha256 for each entry.
 
-    {"stable": {"version": ..., "key": ..., "checked": ...,
-                "files": {"13/debian-13.3.0-amd64-netinst.iso": {"key": ..., "version": ...,
-                                                                  "sig": ..., "sha256": ...}}}}
+    {"13": {"channel": "stable", "version": "13.8.0", "key": ..., "checked": ..., "downloaded": ...,
+            "files": {"13/debian-13.8.0-amd64-netinst.iso": {"key": ..., "version": "13.8.0",
+                                                              "sig": ..., "sha256": ...}}},
+     "rolling": {...}}
 
-Each file remembers which release it came from, so a run that covers only some editions or
-CPU types replaces only those files; the rest keep their own version until a run covers them.
-TODO 0.1.0: how release lines appear here is decided with the folder layout (docs/roadmap.md).
+One state per release line (the line's folder name: "13", "testing", "rolling"). Each file
+remembers which release it came from, so a run that covers only some editions or CPU types
+replaces only those files; the rest keep their own version until a run covers them.
 """
 import json
-
-
-CHANNELS = ("stable", "testing", "rolling")
 
 
 def load_manifest(entry_dir):
@@ -51,9 +49,9 @@ def write_current_sums(entry_dir, manifest):
         print(f"    (couldn't write {entry_dir / _files.ARCHIVE_SUMS}: {e})")
 
 
-def channel_state(manifest, channel):
-    """A channel's state, with an empty "files" if it has none."""
-    st = dict(manifest.get(channel) or {})
+def channel_state(manifest, line):
+    """A release line's state, with an empty "files" if it has none."""
+    st = dict(manifest.get(line) or {})
     st["files"] = dict(st.get("files") or {})
     return st
 
