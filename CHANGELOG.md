@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.2.0 (2026-12-10)
 
 - A Docker image for servers and NAS boxes: `ghcr.io/decimus476/ostracker`, for x86-64 and
   ARM64, with every signature checker included. Without a command it downloads what's new and
