@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+build/
+dist/
+result
+result-*
+
+# downloads and settings from running OS Tracker inside the project (may hold a GitHub token)
+linux/
+bsd/
+windows/
+macos/
+mobile/
+github_token.txt
