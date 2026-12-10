@@ -153,6 +153,67 @@ class Signatures(unittest.TestCase):
         self.assertTrue(T.verify_signature(self.data, self.sig, {"name": "Test"}).startswith("not checked"))
 
 
+SIGNIFY = shutil.which("signify-openbsd") or shutil.which("signify")
+
+
+@unittest.skipUnless(SIGNIFY, "signify isn't installed")
+class Signify(unittest.TestCase):
+    """OpenBSD's signify, with throwaway keys: the checksums inside the signature (signify -e,
+    SHA256.sig) or beside it."""
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.keys = self.tmp / "keys"
+        self.keys.mkdir()
+        for name in ("test-80-base", "test-81-base", "stranger"):
+            subprocess.run([SIGNIFY, "-G", "-n", "-p", str(self.keys / f"{name}.pub"), "-s", str(self.tmp / f"{name}.sec")],
+                           check=True, capture_output=True)
+        self.sums = self.tmp / "SHA256"
+        self.sums.write_text(f"SHA256 (cd80.iso) = {'ab' * 32}\n")
+        self.entry = {"name": "Test", "keys": {"signify": ["test-80-base.pub", "test-81-base.pub"]}}
+
+    def sign(self, key, embedded=True):
+        out = self.tmp / "SHA256.sig"
+        subprocess.run([SIGNIFY, "-S", "-s", str(self.tmp / f"{key}.sec"), "-m", str(self.sums), "-x", str(out)]
+                       + (["-e"] if embedded else []), check=True, capture_output=True)
+        return out
+
+    def test_key_file(self):
+        self.assertEqual(len(T.signify_key((self.keys / "test-80-base.pub").read_text())), 16)
+        with self.assertRaises(T.KeyFileError):
+            T.signify_key("untrusted comment: x\nnot base64!\n")
+
+    def test_embedded(self):
+        sig = self.sign("test-80-base")
+        self.assertTrue(sig.read_text().startswith("untrusted comment: verify with test-80-base.pub"))
+        self.assertEqual(T.verify_signature(sig, None, self.entry, keys_dir=self.keys), "ok")
+        self.assertEqual(T.parse_checksums(sig.read_text()), {"cd80.iso": "sha256:" + "ab" * 32})
+        changed = self.tmp / "changed.sig"
+        changed.write_text(sig.read_text().replace("cd80.iso", "evil.iso"))
+        with self.assertRaises(T.BadSignature):
+            T.verify_signature(changed, None, self.entry, keys_dir=self.keys)
+
+    def test_detached(self):
+        sig = self.sign("test-81-base", embedded=False)
+        self.assertEqual(T.verify_signature(self.sums, sig, self.entry, keys_dir=self.keys), "ok")
+
+    def test_key_the_list_does_not_pin(self):
+        sig = self.sign("stranger")
+        with self.assertRaisesRegex(T.BadSignature, "doesn't have"):
+            T.verify_signature(sig, None, self.entry, keys_dir=self.keys)
+        # Claiming a pinned key's name doesn't help
+        forged = self.tmp / "forged.sig"
+        forged.write_text(sig.read_text().replace("stranger.pub", "test-80-base.pub"))
+        with self.assertRaises(T.BadSignature):
+            T.verify_signature(forged, None, self.entry, keys_dir=self.keys)
+
+    def test_no_signify(self):
+        with mock.patch.object(PROGRAMS, "find_program", lambda n: None):
+            self.assertTrue(T.verify_signature(self.sign("test-80-base"), None, self.entry,
+                                               keys_dir=self.keys).startswith("not checked"))
+
+
 @unittest.skipUnless(os.environ.get("OSTRACKER_ONLINE"), "goes online: set OSTRACKER_ONLINE=1")
 class DebianOnline(unittest.TestCase):
     """Debian's real SHA256SUMS and its signature, checked with the key file in the list."""

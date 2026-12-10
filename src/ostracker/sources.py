@@ -105,6 +105,21 @@ def _src_cpu(entry, cpu):
 #   "signs":      what the signature covers: "checksums" (the default) or "file" (the image);
 #                 "inline" (and no "signature"): the checksum file is clearsigned
 # --------------------------------------------------------------------------
+def cpu_in_name(entry, release):
+    """Files are saved as <line>/<name>, so in an entry with more than one CPU type a file whose
+    name doesn't say which it's for (OpenBSD's cd80.iso, in amd64/ and arm64/) is saved with its
+    CPU type added: cd80-amd64.iso. Decided by the entry, not by the CPU types followed, so
+    following another one later doesn't rename what's on disk. Its published name is kept."""
+    if len(entry.get("cpu", {})) < 2:
+        return
+    for a in release.assets:
+        src = _src_cpu(entry, a.cpu)
+        if not src or a.published or re.search(r"(?<![a-z0-9])" + re.escape(src) + r"(?![a-z0-9])", a.name, re.I):
+            continue
+        stem, dot, ext = a.name.partition(".")
+        a.published, a.name = a.name, f"{stem}-{src}{dot}{ext}"
+
+
 def _match(spec_v, entry, want):
     """[(compiled pattern, cpu or None)] for a versions item: one per CPU type when it uses {cpu}."""
     if "{cpu}" not in spec_v["match"]:

@@ -8,6 +8,7 @@ entry's key file holds exactly the keys its "fingerprints" pin (a swapped or dam
 caught before anything trusts it).
 
     fingerprints(text)   the primary keys' fingerprints in an armored key file, uppercase hex
+    signify_key(text)    the key ID of a signify public key file (OpenBSD's openbsd-80-base.pub)
 """
 import base64
 import hashlib
@@ -101,6 +102,21 @@ def fingerprints(text):
         if tag == 6 and _fingerprint(body) not in out:     # (a key server may send one twice)
             out.append(_fingerprint(body))
     return out
+
+
+def signify_key(text):
+    """A signify public key file is a comment line and the key: base64 of "Ed", an 8-byte key ID
+    and the 32-byte Ed25519 key. Returns the key ID (hex); raises KeyFileError if it isn't one."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    try:
+        if len(lines) != 2 or not lines[0].startswith("untrusted comment: "):
+            raise ValueError
+        raw = base64.b64decode(lines[1].strip(), validate=True)
+    except ValueError:
+        raise KeyFileError("not a signify public key file (a comment line, then the key)") from None
+    if len(raw) != 42 or raw[:2] != b"Ed":
+        raise KeyFileError("not a signify Ed25519 public key")
+    return raw[2:10].hex()
 
 
 def normal(fp):

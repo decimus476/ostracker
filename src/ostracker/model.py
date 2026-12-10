@@ -35,6 +35,8 @@ class Asset:
     folder: str = ""
     signs: str = "checksums"  # what the signature covers: "checksums" (the checksum file), "file",
                               # or "inline" (the checksum file is clearsigned: no signature file)
+    published: str = ""       # the name in the project's checksum file, when the file is saved
+                              # under another (cd80.iso saved as cd80-amd64.iso: sources.cpu_in_name)
     version: str = ""         # the file's own version, when it isn't the release's (an edition
                               # the newest version doesn't have, taken from the one before)
 

@@ -77,6 +77,7 @@ def plan(eid, entry, settings, root, today=None):
             p.errors.append((channel, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)))
             continue
         for r in releases:
+            _sources.cpu_in_name(entry, r)
             seen_lines.add(r.line)
             wanted = [a for a in r.assets if a.edition in editions]
             state = _manifest.channel_state(manifest, r.line)
@@ -107,14 +108,14 @@ def todo(p, release, wanted):
 def _in_a_folder(asset, sums):
     """A checksum file may name each image with its folder (memtest86+: v9.10/mt86plus_9.10_x86_64.iso.zip):
     the one entry whose path ends with the image's name."""
-    found = [h for name, h in sums.items() if name.endswith("/" + asset.name)]
+    found = [h for name, h in sums.items() if name.endswith("/" + (asset.published or asset.name))]
     return found[0] if len(found) == 1 else ""
 
 
 def _per_file_hash(asset, sums):
     """A checksum file made for one image (its name starts with the image's: x.iso.sha256) may
     hold a bare hash, or name the file differently (an alias): its only hash is the image's."""
-    if not asset.checksums.rsplit("/", 1)[-1].startswith(asset.name) or len(set(sums.values())) != 1:
+    if not asset.checksums.rsplit("/", 1)[-1].startswith(asset.published or asset.name) or len(set(sums.values())) != 1:
         return ""
     return next(iter(sums.values()))
 
@@ -214,7 +215,7 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
             try:
                 if a.checksums:
                     sums, _status, _path, _sig = _checked_sums(p, a.checksums, sums_signature(a), cache, tmp)
-                    a.digest = a.digest or sums.get(a.name, "") or _in_a_folder(a, sums) or _per_file_hash(a, sums)
+                    a.digest = a.digest or sums.get(a.published or a.name, "") or _in_a_folder(a, sums) or _per_file_hash(a, sums)
                 if not a.digest:
                     raise RuntimeError("no published checksum for it")
                 ready.append(a)
@@ -234,6 +235,8 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                         status = cache[a.checksums][1]
                     if a.signs == "file" and a.signature:
                         sig_name = a.signature.rsplit("/", 1)[-1]          # as published: .sig, .asc, .gpg
+                        if a.published and sig_name.startswith(a.published):   # follows the saved name
+                            sig_name = a.name + sig_name[len(a.published):]
                         sig = tmp / sig_name
                         sig.write_bytes(fetch_small(a.signature))
                         try:

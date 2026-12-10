@@ -2066,6 +2066,62 @@
         "18": "2029-06-01",
         "17": "2027-06-01"
       }
+    },
+    "openbsd": {
+      "name": "OpenBSD",
+      "kind": "bsd",
+      "section": "distributions",
+      "home": "https://www.openbsd.org/",
+      "keys": {
+        "signify": [
+          "openbsd-80-base.pub",
+          "openbsd-79-base.pub"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64",
+        "arm64": "arm64"
+      },
+      "editions": [
+        {
+          "id": "install-img",
+          "name": "Installer (USB image)",
+          "kind": "installer",
+          "match": "^install\\d+\\.img$",
+          "main": true
+        },
+        {
+          "id": "install-iso",
+          "name": "Installer (ISO)",
+          "kind": "installer",
+          "match": "^install\\d+\\.iso$"
+        },
+        {
+          "id": "cd",
+          "name": "Network installer (CD)",
+          "kind": "netinst",
+          "match": "^cd\\d+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdn.openbsd.org/pub/OpenBSD/",
+              "match": "^(\\d+\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)$",
+          "folders": [
+            "{index}{version}/{cpu}/"
+          ],
+          "checksums": "SHA256.sig",
+          "signs": "inline"
+        }
+      },
+      "why": "SHA256.sig is signify-signed with the checksums inside; a new key each release, as given on https://www.openbsd.org/80.html and 79.html. Each release needs its key added here.",
+      "eol": "openbsd"
     }
   }
 }

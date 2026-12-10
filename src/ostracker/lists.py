@@ -112,9 +112,20 @@ def validate_entry(eid, e, keys_dir=None):
         _sources.check_spec(f"{eid}/{ch}", spec)
 
     keys = e.get("keys")
-    if keys is not None:
+    if isinstance(keys, dict) and set(keys) == {"signify"}:
+        if not isinstance(keys["signify"], list) or not keys["signify"]:
+            raise ListError(f"{eid}: keys signify is a list of key files")
+        for name in keys["signify"]:
+            path = keys_dir / name
+            if path.parent != keys_dir or not path.is_file():
+                raise ListError(f"{eid}: key file {name} isn't in {keys_dir}")
+            try:
+                _keys.signify_key(path.read_text(encoding="utf-8"))
+            except (OSError, _keys.KeyFileError) as err:
+                raise ListError(f"{eid}: can't read {name}: {err}") from None
+    elif keys is not None:
         if not isinstance(keys, dict) or set(keys) != {"file", "fingerprints"}:
-            raise ListError(f"{eid}: keys has file and fingerprints")
+            raise ListError(f"{eid}: keys has file and fingerprints (or signify: key files)")
         path = keys_dir / keys["file"]
         if path.parent != keys_dir or not path.is_file():
             raise ListError(f"{eid}: key file {keys['file']} isn't in {keys_dir}")

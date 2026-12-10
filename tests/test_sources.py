@@ -297,6 +297,21 @@ class Sources(unittest.TestCase):
                              ("", "https://github.com/o/r/releases/download/v1.0/SHA256SUM"))
 
 
+class CpuInName(unittest.TestCase):
+    def test_same_name_for_two_cpu_types(self):
+        e = {"cpu": {"x86-64": "amd64", "arm64": "arm64"}}
+        r = T.Release("8.0", "k", [T.Asset("cd80.iso", "u1", cpu="x86-64"), T.Asset("cd80.iso", "u2", cpu="arm64"),
+                                   T.Asset("x-amd64.iso", "u3", cpu="x86-64")], line="8.0")
+        T.cpu_in_name(e, r)
+        self.assertEqual([(a.name, a.published) for a in r.assets],
+                         [("cd80-amd64.iso", "cd80.iso"), ("cd80-arm64.iso", "cd80.iso"), ("x-amd64.iso", "")])
+        T.cpu_in_name(e, r)                                                       # only once
+        self.assertEqual(r.assets[0].name, "cd80-amd64.iso")
+        one = T.Release("8.0", "k", [T.Asset("cd80.iso", "u1", cpu="x86-64")], line="8.0")
+        T.cpu_in_name({"cpu": {"x86-64": "amd64"}}, one)                          # one CPU type: as published
+        self.assertEqual(one.assets[0].name, "cd80.iso")
+
+
 class PerFileHash(unittest.TestCase):
     def test_bare_hash_or_alias_name(self):
         a = T.Asset("x.iso", "https://h/x.iso", checksums="https://h/x.iso.sha256")

@@ -14,6 +14,8 @@ message, as Fedora's CHECKSUM files do):
 
 Signatures are checked against the entry's key file in definitions/keys, never against keys from
 anywhere else: with sqv (Sequoia's small verifier, preferred) or gpg, whichever is installed.
+OpenBSD signs with signify instead (keys "signify": one key file per release), checked with the
+signify program (signify-openbsd on Debian and Ubuntu).
 Without either the file is kept and noted "not checked"; a signature that is checked and fails
 raises BadSignature, and the caller deletes what it covers.
 """
@@ -71,7 +73,7 @@ def parse_checksums(text):
 def key_file(entry, keys_dir=None):
     """The entry's key file, or None if the list gives it none."""
     keys = entry.get("keys")
-    return (Path(keys_dir or _lists.KEYS_DIR) / keys["file"]) if keys else None
+    return (Path(keys_dir or _lists.KEYS_DIR) / keys["file"]) if keys and "file" in keys else None
 
 
 def split_clearsigned(text):
@@ -92,6 +94,8 @@ def verify_signature(data, sig, entry, keys_dir=None):
     file; sig None: `data` is clearsigned (carries its signature inside). Returns "ok", or
     "not checked: <why>" when it can't be checked here; raises BadSignature when it's checked
     and wrong."""
+    if "signify" in (entry.get("keys") or {}):
+        return _verify_signify(data, sig, entry, keys_dir)
     keyring = key_file(entry, keys_dir)
     if keyring is None or not keyring.is_file():
         return f"{NOT_CHECKED}: the list has no signing key for {entry.get('name', 'this entry')}"
@@ -120,6 +124,48 @@ def verify_signature(data, sig, entry, keys_dir=None):
     if gpg:
         return _verify_gpg(gpg, keyring, data, sig, entry)
     return f"{NOT_CHECKED}: install sqv (or gpg) to check signatures"
+
+
+def signify_program():
+    """signify-openbsd (Debian, Ubuntu), else a signify that is OpenBSD's (on some systems that
+    name is an unrelated e-mail signature program): None if there's neither."""
+    prog = _programs.find_program("signify-openbsd")
+    if prog:
+        return prog
+    prog = _programs.find_program("signify")
+    if prog:
+        r = subprocess.run([prog], capture_output=True, text=True, env=_programs.child_env())
+        if "-V" in r.stderr + r.stdout:                 # its usage lists -C, -G, -S, -V
+            return prog
+    return None
+
+
+def _verify_signify(data, sig, entry, keys_dir=None):
+    """signify: sig None means `data` is the signature with the signed text inside it (signify -e,
+    OpenBSD's SHA256.sig). Its comment line names the key ("verify with openbsd-80-base.pub"),
+    which must be one the entry pins; without one, each pinned key is tried."""
+    sig_file = Path(data if sig is None else sig)
+    first = sig_file.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0]
+    pinned = entry["keys"]["signify"]
+    m = re.match(r"untrusted comment: verify with (\S+)$", first.strip())
+    if m and m.group(1) not in pinned:
+        raise BadSignature(f"{sig_file.name} is signed with {m.group(1)}, which the list doesn't have")
+    prog = signify_program()
+    if not prog:
+        return f"{NOT_CHECKED}: install signify (signify-openbsd) to check OpenBSD's signatures"
+    errors = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in [m.group(1)] if m else pinned:
+            key = Path(keys_dir or _lists.KEYS_DIR) / name
+            if sig is None:
+                args = ["-V", "-e", "-p", str(key), "-x", str(data), "-m", str(Path(tmp) / "message")]
+            else:
+                args = ["-V", "-p", str(key), "-x", str(sig), "-m", str(data)]
+            r = subprocess.run([prog] + args, capture_output=True, text=True, env=_programs.child_env())
+            if r.returncode == 0:
+                return "ok"
+            errors.append((r.stderr or r.stdout).strip()[-300:])
+    raise BadSignature(f"bad signature on {Path(data).name}: {'; '.join(errors)}")
 
 
 _SQV_FORM = {}
