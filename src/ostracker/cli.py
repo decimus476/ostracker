@@ -39,14 +39,64 @@ def _pick(entries, ids, settings):
 
 
 def cmd_folder(args, settings):
+    if args.kind:
+        return _kind_folder(args, settings)
+    if args.default or args.move or args.leave:
+        sys.exit("--default, --move and --leave go with --kind")
     if args.path is None:
         print(settings.get("root") or "No download folder chosen yet: ostracker folder <path>")
+        for kind, own in sorted((settings.get("folders") or {}).items()):
+            print(f"  {_lists.KINDS.get(kind, kind)}: {own}")
         return 0
     path = _folders.Path(args.path).expanduser().resolve()
     path.mkdir(parents=True, exist_ok=True)
     settings["root"] = str(path)
     _settings.save_settings(settings)
     print(f"Download folder: {path}")
+    return 0
+
+
+def _kind_folder(args, settings):
+    """folder --kind K [PATH | --default] [--move | --leave]: a kind's own folder."""
+    kind, own = args.kind, settings.setdefault("folders", {})
+    if args.path is None and not args.default:
+        where = own.get(kind)
+        print(where or f"{_lists.KINDS[kind]}: in the main folder (no folder of its own)")
+        return 0
+    if args.path is not None and args.default:
+        sys.exit("Give a folder or --default, not both")
+    if args.move and args.leave:
+        sys.exit("--move or --leave, not both")
+    try:
+        root = _folders.main_folder(settings)
+    except _folders.NoFolder as e:
+        sys.exit(f"{e}")
+    old = _folders.kind_folder(root, settings, kind).resolve()
+    new = (root / kind if args.default else _folders.Path(args.path).expanduser()).resolve()
+    if new == old:
+        print(f"{_lists.KINDS[kind]} is already in {new}")
+        return 0
+    if new == root.resolve() or new.is_relative_to(old) or old.is_relative_to(new):
+        sys.exit(f"{new} is the main folder, or it and {old} are inside one another: choose another folder")
+    have = _collection.kind_entries(root, settings, kind)
+    if have and not (args.move or args.leave):
+        sys.exit(f"{old} holds {len(have)} entry folder(s) ({', '.join(f.name for f in have)}).\n"
+                 "Add --move to move them to the new folder, or --leave to leave them where they are\n"
+                 "(left there, they're no longer updated, verified or trimmed).")
+    if have and args.move:
+        try:
+            _collection.move_kind(root, settings, kind, new)
+        except _lock.FolderBusy as err:
+            sys.exit(f"{err}")
+        except (OSError, FileExistsError) as err:
+            sys.exit(f"Nothing more was moved: {err}")
+    new.mkdir(parents=True, exist_ok=True)
+    if new == (root / kind).resolve():
+        own.pop(kind, None)
+    else:
+        own[kind] = str(new)
+    _settings.save_settings(settings)
+    print(f"{_lists.KINDS[kind]}: {new}")
     return 0
 
 
@@ -351,8 +401,14 @@ def main(argv=None):
                                  "from their official sources and keeps an archive of old versions.")
     ap.add_argument("--version", action="version", version=f"OS Tracker {_version()}")
     sub = ap.add_subparsers(dest="command", required=True, metavar="command")
-    s = sub.add_parser("folder", help="show or set the main download folder")
+    s = sub.add_parser("folder", help="show or set the main download folder, or a kind's own folder",
+                       description="With --kind: a folder of that kind's own (linux, bsd...), "
+                       "instead of <main folder>/<kind>.")
     s.add_argument("path", nargs="?")
+    s.add_argument("--kind", choices=list(_lists.KINDS), help="set this kind's own folder")
+    s.add_argument("--default", action="store_true", help="with --kind: back to <main folder>/<kind>")
+    s.add_argument("--move", action="store_true", help="with --kind: move what's downloaded there")
+    s.add_argument("--leave", action="store_true", help="with --kind: leave what's downloaded where it is")
     s = sub.add_parser("cpu", help="show or set the CPU types to download")
     s.add_argument("types", nargs="*", metavar="TYPE")
     sub.add_parser("list", help="the list of systems, with what you follow")

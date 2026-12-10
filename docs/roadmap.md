@@ -208,8 +208,8 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
       (done: format, validation, pinned keys checked on load; 42 entries in, the approved list
       complete for 0.1, elementary OS coming with import in 0.5.0; still to do:
       `scripts/format_list.py`)
-- [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
-      `settings.json` `folders`; still to do: a command to set a kind's own folder)
+- [x] Folders: the layout above, folders of their own per kind (`settings.json` `folders`,
+      `ostracker folder --kind <kind> <path>`, moving what's there with `--move`)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
 - [ ] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
       Alpine...), and the ones specific distros need (done: `mirror` with versions from folders,

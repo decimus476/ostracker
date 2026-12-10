@@ -81,6 +81,10 @@ maintainer (a fix there is a separate job in that repository).
   Checksum files are saved beside the images; two folders' files with the same name get the
   folder as a prefix (`sidecar_names`: `iso-cd_SHA256SUMS`). They are archived with the version
   they belong to, before a new one replaces them.
+  A kind may have a folder of its own (`settings.json` `folders`, `folders.kind_folder`), set
+  with `ostracker folder --kind <kind> <path>` (`--default`: back inside the main folder). If
+  the old place holds entry folders it stops unless given `--move` (`collection.move_kind`, inside
+  the lock, nothing moved if a name is taken) or `--leave`. The lock and log stay in the main folder.
 - **Release lines:** `eol.line_filter` keeps lines that are still supported (the list's own
   `eol` dates win over endoflife.date); for lines nothing is known about, only the newest. A line
   that reaches end of life is moved to its `_archive` (`process._retire_line`).

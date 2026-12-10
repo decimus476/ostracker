@@ -9,6 +9,7 @@ Run from the project folder:  python3 -m unittest discover -s tests
 import _isolate  # noqa: F401  (first: throwaway settings folders)
 import hashlib
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -130,7 +131,7 @@ class Update(unittest.TestCase):
 
     @property
     def folder(self):
-        return self.root / "linux" / "debian"
+        return T.entry_folder(self.root, self.settings, "debian", self.entry)
 
     def test_first_update(self):
         p, (o,) = self.update()
@@ -349,6 +350,31 @@ class Update(unittest.TestCase):
                 return T.main(list(args))
             except SystemExit as e:
                 return e.code
+
+    def test_kind_folder_command(self):
+        # folder --kind: a kind's own folder; what's there already is moved or left only when asked
+        self.two_versions()
+        elsewhere = self.root.parent / (self.root.name + "-linux")
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        self.assertIn("--move", self.cli("folder", "--kind", "linux", str(elsewhere)))
+        self.assertTrue(self.folder.is_dir())                                              # nothing changed
+        self.assertIn("inside one another", self.cli("folder", "--kind", "linux", str(self.root / "linux" / "x")))
+        self.assertEqual(self.cli("folder", "--kind", "linux", str(elsewhere), "--move"), 0)
+        self.settings = T.load_settings()
+        self.assertEqual(self.settings["folders"], {"linux": str(elsewhere.resolve())})
+        self.assertFalse((self.root / "linux" / "debian").exists())
+        self.assertEqual(self.folder, elsewhere.resolve() / "debian")
+        self.assertEqual([(k, i) for k, i, _ in T.entry_folders(self.root, self.settings)], [("linux", "debian")])
+        self.assertEqual(set(self.states().values()), {"ok"})                              # moved whole
+        (elsewhere / "stray").mkdir()
+        self.assertEqual(self.cli("folder", "--kind", "linux", "--default", "--leave"), 0)  # no entry folder in the way
+        self.settings = T.load_settings()
+        self.assertEqual(self.settings["folders"], {})
+        self.assertTrue((elsewhere / "debian" / "manifest.json").is_file())                 # left there
+        (self.root / "linux" / "debian").mkdir(parents=True)
+        (self.root / "linux" / "debian" / "manifest.json").write_text("{}")
+        self.settings["folders"] = {"linux": str(elsewhere)}
+        self.assertIn("already has debian", self.cli("folder", "--kind", "linux", "--default", "--move"))
 
     def test_delete_command(self):
         self.two_versions()
