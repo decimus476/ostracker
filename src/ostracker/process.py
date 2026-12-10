@@ -104,6 +104,13 @@ def todo(p, release, wanted):
     return out
 
 
+def _in_a_folder(asset, sums):
+    """A checksum file may name each image with its folder (memtest86+: v9.10/mt86plus_9.10_x86_64.iso.zip):
+    the one entry whose path ends with the image's name."""
+    found = [h for name, h in sums.items() if name.endswith("/" + asset.name)]
+    return found[0] if len(found) == 1 else ""
+
+
 def _per_file_hash(asset, sums):
     """A checksum file made for one image (its name starts with the image's: x.iso.sha256) may
     hold a bare hash, or name the file differently (an alias): its only hash is the image's."""
@@ -207,7 +214,7 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
             try:
                 if a.checksums:
                     sums, _status, _path, _sig = _checked_sums(p, a.checksums, sums_signature(a), cache, tmp)
-                    a.digest = a.digest or sums.get(a.name, "") or _per_file_hash(a, sums)
+                    a.digest = a.digest or sums.get(a.name, "") or _in_a_folder(a, sums) or _per_file_hash(a, sums)
                 if not a.digest:
                     raise RuntimeError("no published checksum for it")
                 ready.append(a)

@@ -267,6 +267,35 @@ class Sources(unittest.TestCase):
         with self.assertRaises(T.ListError):
             T.check_spec("t", dict(spec, match="^[\\d.]+/"))                           # no (group)
 
+    def test_github(self):
+        import json
+        D = "sha256:" + H
+
+        def rel(tag, pre, *names, digest=D):
+            return {"tag_name": tag, "prerelease": pre, "draft": False, "assets": [
+                {"name": n, "size": 5, "digest": digest, "updated_at": "t",
+                 "browser_download_url": f"https://github.com/o/r/releases/download/{tag}/{n}"} for n in names]}
+        feed = [rel("v3.0-rc1", True, "tool-3.0-rc1-64bit.iso"), rel("v2.1", False, "tool-2.1-64bit.iso", "tool-2.1-32bit.iso"),
+                {"tag_name": "v4", "prerelease": False, "draft": True, "assets": []}]
+        feed.sort(key=lambda r: r.get("draft"), reverse=True)          # a draft first: never taken
+        self.server.files["/repos/o/r/releases"] = json.dumps(feed).encode()
+        spec = {"repo": "o/r"}
+        e = self.entry(spec, [{"id": "iso", "match": r"\.iso$"}], {"x86-64": "64bit"})
+        with mock.patch.object(T, "GITHUB_RELEASES", self.base + "/repos/{repo}/releases"):
+            (s,) = T.fetch_github("g", e, "stable", spec, T.Want(["x86-64"]))
+            (t,) = T.fetch_github("g", e, "testing", spec, T.Want(["x86-64"]))
+            self.assertEqual((s.version, [a.name for a in s.assets], s.assets[0].digest), ("2.1", ["tool-2.1-64bit.iso"], D))
+            self.assertEqual(t.version, "3.0-rc1")
+            # No pre-release newer than the stable one: nothing for testing
+            self.server.files["/repos/o/r/releases"] = json.dumps(feed[2:]).encode()
+            self.assertEqual(T.fetch_github("g", e, "testing", spec, T.Want(["x86-64"])), [])
+            # Files from before GitHub gave digests: the release's own checksum file
+            self.server.files["/repos/o/r/releases"] = json.dumps(
+                [rel("v1.0", False, "tool-1.0-64bit.iso", "SHA256SUM", digest=None)]).encode()
+            (old,) = T.fetch_github("g", e, "stable", dict(spec, checksums="SHA256SUM"), T.Want(["x86-64"]))
+            self.assertEqual((old.assets[0].digest, old.assets[0].checksums),
+                             ("", "https://github.com/o/r/releases/download/v1.0/SHA256SUM"))
+
 
 class PerFileHash(unittest.TestCase):
     def test_bare_hash_or_alias_name(self):
@@ -275,6 +304,13 @@ class PerFileHash(unittest.TestCase):
         self.assertEqual(T._per_file_hash(a, T.parse_checksums(f"{H}  x-Build1.iso\n")), "sha256:" + H)
         shared = T.Asset("x.iso", "https://h/x.iso", checksums="https://h/SHA256SUMS")
         self.assertEqual(T._per_file_hash(shared, T.parse_checksums(f"{H}  other.iso\n")), "")
+
+    def test_name_with_its_folder(self):
+        # memtest86+'s sha256sum.txt: v9.10/mt86plus_9.10_x86_64.iso.zip
+        a = T.Asset("m.iso.zip", "https://h/v9.10/m.iso.zip", checksums="https://h/v9.10/sha256sum.txt")
+        self.assertEqual(T._in_a_folder(a, T.parse_checksums(f"{H}  v9.10/m.iso.zip\n{'cd' * 32}  v9.10/m.grub.iso.zip\n")),
+                         "sha256:" + H)
+        self.assertEqual(T._in_a_folder(a, T.parse_checksums(f"{H}  a/m.iso.zip\n{'cd' * 32}  b/m.iso.zip\n")), "")  # which?
 
 
 if __name__ == "__main__":

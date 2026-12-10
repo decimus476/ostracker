@@ -40,13 +40,6 @@ doesn't, so OS Tracker splits them into text plus a detached signature first.
 | Kali Linux | cdimage.kali.org | folders `kali-2026.3/`, `kali-weekly/` | SHA256SUMS | SHA256SUMS.gpg | 2026.3 | mirror |
 | Qubes OS | the kernel.org mirror its download page links | `R4.3.2` in the name | `<file>.DIGESTS` | `<file>.asc` (the ISO; key per release) | 4.3.2 | file versions + per-file |
 
-## Linux: Tools
-
-| Entry | Where | Checksum | Signature | Newest | Fetcher |
-|---|---|---|---|---|---|
-| Rescuezilla | GitHub releases | GitHub digest | none | 2.6.2 (May 2026) | github |
-| memtest86+ | GitHub releases (also memtest.org) | GitHub digest | none | 9.10 (Dec 2026) | github |
-
 ## Linux: Appliances
 
 | Entry | Where | Checksum | Signature | Newest | Fetcher |

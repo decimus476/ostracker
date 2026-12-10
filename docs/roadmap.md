@@ -202,15 +202,15 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
 - [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-      (done: format, validation, pinned keys checked on load; 36 entries in; still to add: the
-      entries needing GitHub and page fetchers, signify and openssl
+      (done: format, validation, pinned keys checked on load; 38 entries in; still to add: the
+      entries needing page fetchers, signify and openssl
       (see `docs/list-survey.md`), `scripts/format_list.py`)
 - [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
       `settings.json` `folders`; still to do: a command to set a kind's own folder)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
 - [ ] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
       Alpine...), and the ones specific distros need (done: `mirror` with versions from folders,
-      file names or page links and per-file checksums, `archlinux`, `fedora`, and the JSON feeds of Pop!_OS, Alpine, Tails and LibreELEC, `redirect` (NixOS), `gentoo` and `sourceforge`; still to do: Debian's
+      file names or page links and per-file checksums, `archlinux`, `fedora`, and the JSON feeds of Pop!_OS, Alpine, Tails and LibreELEC, `redirect` (NixOS), `gentoo`, `sourceforge` and `github`; still to do: Debian's
       weekly builds, FreeBSD's testing and snapshot builds, and the fetchers in the survey)
 - [x] Sorting files: edition, CPU type, kind of image
 - [ ] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures

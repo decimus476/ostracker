@@ -21,6 +21,7 @@ Sources:
     libreelec  LibreELEC's releases.json (an image per device)
     sourceforge  a SourceForge project's file feed (RSS: every file, its size and MD5); the
                project's own checksum files where it has them
+    github     a GitHub repository's releases, with GitHub's SHA-256 for each file
     gentoo     Gentoo's latest-iso.txt per CPU type (its weekly builds), a clearsigned .sha256 per image
     redirect   a "latest" link per line, edition and CPU type, whose target names the version (NixOS)
 """
@@ -641,6 +642,47 @@ def fetch_sourceforge(eid, entry, channel, spec, want):
 
 
 # --------------------------------------------------------------------------
+# github: a repository's releases (newest first). stable = the newest that isn't a pre-release;
+#   testing = the newest pre-release, when it's newer than that. GitHub gives each file's SHA-256
+#   (files uploaded before mid-2025 have none: then "checksums", a file in the release, is read).
+#   "repo":      "rescuezilla/rescuezilla"
+#   "checksums": optional, the name of a checksum file in the release ("SHA256SUM")
+# --------------------------------------------------------------------------
+GITHUB_RELEASES = "https://api.github.com/repos/{repo}/releases?per_page=30"
+
+
+def fetch_github(eid, entry, channel, spec, want):
+    releases = [r for r in _net.get_json(_fill(GITHUB_RELEASES, repo=spec["repo"])) if not r.get("draft")]
+    stable = next((r for r in releases if not r.get("prerelease")), None)
+    if channel == "testing":
+        newest = releases[0] if releases else None
+        rel = newest if newest is not None and newest.get("prerelease") else None
+    else:
+        rel = stable
+    if rel is None:
+        return []
+    version = rel["tag_name"][1:] if re.match(r"v\d", rel["tag_name"]) else rel["tag_name"]
+    files = {a["name"]: a for a in rel.get("assets", [])}
+    sums = files.get(spec.get("checksums", ""))
+    assets = []
+    for name, f in files.items():
+        ed = _sorting.edition_of(entry, name)
+        cpu = _cpu_of(entry, name, None, want) if ed else None
+        url = f.get("browser_download_url", "")
+        if cpu is None or not url.startswith("https://"):
+            continue
+        digest = f.get("digest") or ""
+        assets.append(_model.Asset(name, url, size=int(f.get("size") or 0), sig=digest or f.get("updated_at", ""),
+                                   digest=digest if re.fullmatch(r"sha256:[0-9a-f]{64}", digest) else "",
+                                   edition=ed["id"], cpu=cpu, kind=ed["kind"],
+                                   checksums="" if digest or not sums else sums["browser_download_url"]))
+    if not assets:
+        return []
+    return [_model.Release(version, version + ":" + ",".join(sorted(a.sig for a in assets)), _newest_each(assets),
+                           line=channel, channel=channel)]
+
+
+# --------------------------------------------------------------------------
 # gentoo: each CPU type's latest-iso.txt names its newest images ("<build>/<file> <size>"); each
 #   image has a clearsigned <file>.sha256 beside it. CPU types are built in different weeks, so
 #   an Asset's own version says which build it's from; the Release's version is the newest.
@@ -669,7 +711,7 @@ def fetch_gentoo(eid, entry, channel, spec, want):
 
 FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora,
             "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec,
-            "sourceforge": fetch_sourceforge, "gentoo": fetch_gentoo, "redirect": fetch_redirect}
+            "sourceforge": fetch_sourceforge, "github": fetch_github, "gentoo": fetch_gentoo, "redirect": fetch_redirect}
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
@@ -681,6 +723,7 @@ SPEC_KEYS = {
     "tails": ({"feed"}, set()),
     "libreelec": ({"feed"}, set()),
     "sourceforge": ({"project", "path", "match"}, {"checksums", "signature", "signs", "line", "files"}),
+    "github": ({"repo"}, {"checksums"}),
     "gentoo": ({"pointer"}, set()),
     "redirect": ({"latest", "version", "checksums"}, {"lines"}),
 }
@@ -717,6 +760,8 @@ def check_spec(where, spec):
         for t in spec.get("folders", []):
             if not isinstance(t, str) or not t.startswith(("{index}", "https://")):
                 raise _lists.ListError(f"{where}: folders start with {{index}} or https://")
+    if spec["source"] == "github" and not re.fullmatch(r"[\w.-]+/[\w.-]+", spec["repo"]):
+        raise _lists.ListError(f"{where}: repo is owner/name")
     if spec["source"] == "sourceforge":
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", spec["project"]) or not spec["path"].startswith("/"):
             raise _lists.ListError(f"{where}: project is a SourceForge project name, path starts with /")

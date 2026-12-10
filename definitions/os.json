@@ -1942,6 +1942,76 @@
         }
       },
       "why": "Images on SourceForge (Debian-based stable); the CHECKSUMS.TXT on clonezilla.org (current release only) is signed by the DRBL project key, fingerprint as on https://clonezilla.org/downloads.php. Key from https://drbl.org/GPG-KEY-DRBL."
+    },
+    "rescuezilla": {
+      "name": "Rescuezilla",
+      "kind": "linux",
+      "section": "tools",
+      "home": "https://rescuezilla.com/",
+      "cpu": {
+        "x86-64": "64bit"
+      },
+      "editions": [
+        {
+          "id": "resolute",
+          "name": "Ubuntu 26.04 base",
+          "kind": "live",
+          "match": "^rescuezilla-[\\d.]+-64bit\\.resolute\\.iso$",
+          "main": true
+        },
+        {
+          "id": "noble",
+          "name": "Ubuntu 24.04 base (older PCs)",
+          "kind": "live",
+          "match": "^rescuezilla-[\\d.]+-64bit\\.noble\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "github",
+          "repo": "rescuezilla/rescuezilla",
+          "checksums": "SHA256SUM"
+        }
+      },
+      "why": "GitHub releases, with GitHub's SHA-256 for each file; nothing is signed. One ISO per Ubuntu base, named by codename: a new base needs an edition here."
+    },
+    "memtest86plus": {
+      "name": "Memtest86+",
+      "kind": "linux",
+      "section": "tools",
+      "home": "https://www.memtest.org/",
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "iso",
+          "name": "ISO (zipped)",
+          "kind": "live",
+          "match": "^mt86plus_[\\d.]+_[a-z0-9_]+\\.iso\\.zip$",
+          "main": true
+        },
+        {
+          "id": "grub-iso",
+          "name": "ISO with GRUB (zipped)",
+          "kind": "live",
+          "match": "^mt86plus_[\\d.]+_[a-z0-9_]+\\.grub\\.iso\\.zip$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://www.memtest.org/",
+              "match": "/download/v([\\d.]+)/mt86plus_[\\d.]+_{cpu}\\.(?:grub\\.)?iso\\.zip$",
+              "from": "links"
+            }
+          ],
+          "checksums": "sha256sum.txt"
+        }
+      },
+      "why": "The home page links the newest version's files on memtest.org (GitHub releases carry no files); sha256sum.txt in the version's folder names them with the folder (v9.10/...). Nothing is signed. The page links no arm64 builds, so only x86-64 is followed."
     }
   }
 }
