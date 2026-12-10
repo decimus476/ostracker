@@ -1516,6 +1516,186 @@
         }
       },
       "why": "No signatures published with the images."
+    },
+    "popos": {
+      "name": "Pop!_OS",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://system76.com/pop/",
+      "cpu": {
+        "x86-64": "amd64",
+        "arm64": "arm64"
+      },
+      "editions": [
+        {
+          "id": "generic",
+          "name": "Intel/AMD graphics",
+          "kind": "live",
+          "match": "^pop-os_[\\d.]+_[a-z0-9]+_(?:generic|intel)_\\d+\\.iso$",
+          "main": true
+        },
+        {
+          "id": "nvidia",
+          "name": "NVIDIA graphics",
+          "kind": "live",
+          "match": "^pop-os_[\\d.]+_[a-z0-9]+_nvidia_\\d+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "popos",
+          "feed": "https://api.pop-os.org/builds/{version}/{build}?arch={cpu}",
+          "versions": [
+            "26.04",
+            "24.04",
+            "22.04"
+          ],
+          "builds": [
+            "generic|intel",
+            "nvidia"
+          ]
+        }
+      },
+      "why": "System76's build API gives each image with its SHA-256 (no signatures). Pop!_OS rebuilds an image without a new version number: the build number tells them apart. A new release needs adding to versions. The Intel/AMD build is called generic (it was intel before 26.04). arm64: NVIDIA build only.",
+      "eol": "pop-os"
+    },
+    "alpine": {
+      "name": "Alpine Linux",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://alpinelinux.org/",
+      "eol": "alpine-linux",
+      "keys": {
+        "file": "alpine.asc",
+        "fingerprints": [
+          "0482D84022F52DF1C4E7CD43293ACD0907D9495A"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64",
+        "riscv64": "riscv64"
+      },
+      "editions": [
+        {
+          "id": "standard",
+          "name": "Standard",
+          "kind": "installer",
+          "match": "^alpine-standard-[\\d.]+-[a-z0-9_]+\\.iso$",
+          "main": true
+        },
+        {
+          "id": "extended",
+          "name": "Extended",
+          "kind": "installer",
+          "match": "^alpine-extended-[\\d.]+-[a-z0-9_]+\\.iso$"
+        },
+        {
+          "id": "virt",
+          "name": "Virtual",
+          "kind": "installer",
+          "match": "^alpine-virt-[\\d.]+-[a-z0-9_]+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "alpine",
+          "index": "https://dl-cdn.alpinelinux.org/alpine/"
+        }
+      },
+      "why": "Each supported branch's latest-releases.yaml. Images signed by Natanael Copa's key (https://alpinelinux.org/keys/ncopa.asc; fingerprint on https://alpinelinux.org/downloads/)."
+    },
+    "tails": {
+      "name": "Tails",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://tails.net/",
+      "keys": {
+        "file": "tails.asc",
+        "fingerprints": [
+          "A490D0F4D311A4153E2BB7CADBB802B258ACD84F"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "usb",
+          "name": "USB image",
+          "kind": "live",
+          "match": "^tails-amd64-[\\d.~a-z]+\\.img$",
+          "main": true
+        },
+        {
+          "id": "iso",
+          "name": "ISO (DVD and virtual machines)",
+          "kind": "live",
+          "match": "^tails-amd64-[\\d.~a-z]+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "tails",
+          "feed": "https://tails.net/install/v2/Tails/amd64/stable/latest.json"
+        }
+      },
+      "why": "Key from https://tails.net/tails-signing.key, fingerprint as on https://tails.net/doc/about/openpgp_keys/ (images are signed by its signing subkey)."
+    },
+    "libreelec": {
+      "name": "LibreELEC",
+      "kind": "linux",
+      "section": "appliances",
+      "home": "https://libreelec.tv/",
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64",
+        "other": "arm"
+      },
+      "editions": [
+        {
+          "id": "generic",
+          "name": "Generic PC (AMD/Intel)",
+          "kind": "installer",
+          "match": "^LibreELEC-Generic\\.x86_64-[\\d.]+\\.img\\.gz$",
+          "main": true
+        },
+        {
+          "id": "generic-legacy",
+          "name": "Generic PC, legacy (older AMD/Intel/NVIDIA)",
+          "kind": "installer",
+          "match": "^LibreELEC-Generic-legacy\\.x86_64-[\\d.]+\\.img\\.gz$"
+        },
+        {
+          "id": "rpi5",
+          "name": "Raspberry Pi 5",
+          "kind": "board",
+          "match": "^LibreELEC-RPi5\\.aarch64-[\\d.]+\\.img\\.gz$"
+        },
+        {
+          "id": "rpi4",
+          "name": "Raspberry Pi 4 and 400",
+          "kind": "board",
+          "match": "^LibreELEC-RPi4\\.aarch64-[\\d.]+\\.img\\.gz$"
+        },
+        {
+          "id": "rpi2",
+          "name": "Raspberry Pi 2 and 3",
+          "kind": "board",
+          "match": "^LibreELEC-RPi2\\.arm-[\\d.]+\\.img\\.gz$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "libreelec",
+          "feed": "https://releases.libreelec.tv/releases.json"
+        },
+        "testing": {
+          "source": "libreelec",
+          "feed": "https://releases.libreelec.tv/releases.json"
+        }
+      },
+      "why": "releases.json gives each image's SHA-256 (no signatures). Images numbered x.9y are test builds of the next version (testing). The Raspberry Pi 2/3 image is 32-bit ARM (CPU type other: hoarding only)."
     }
   }
 }

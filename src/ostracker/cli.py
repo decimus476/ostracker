@@ -367,11 +367,13 @@ def main(argv=None):
     s = sub.add_parser("explain", help="what an update would download, without downloading")
     s.add_argument("ids", nargs="*", metavar="ID")
     s.add_argument("--all", action="store_true", help="every channel and edition the entry has")
+    s.add_argument("--verbose", action="store_true", help="show every web request")
     s = sub.add_parser("update", help="download what's new for followed entries")
     s.add_argument("ids", nargs="*", metavar="ID")
     s.add_argument("--dry-run", action="store_true", help="only say what would be done")
     s.add_argument("--dir", help="the main download folder for this run")
     s.add_argument("--no-progress", action="store_true", help="no progress bars (for logs)")
+    s.add_argument("--verbose", action="store_true", help="show every web request")
     s = sub.add_parser("verify", help="check every downloaded file against its recorded checksum")
     s.add_argument("ids", nargs="*", metavar="ID")
     s.add_argument("--all", action="store_true", help="list the good files too")
@@ -387,6 +389,7 @@ def main(argv=None):
     s.add_argument("--yes", action="store_true", help="don't ask first")
     s.add_argument("--dir", help="the main download folder for this run")
     args = ap.parse_args(argv)
+    _net.VERBOSE["on"] = bool(getattr(args, "verbose", False))
     settings = _settings.load_settings()
     handler = {"folder": cmd_folder, "cpu": cmd_cpu, "list": cmd_list, "follow": cmd_follow,
                "unfollow": cmd_unfollow, "keep": cmd_keep, "frequency": cmd_frequency,
@@ -411,6 +414,6 @@ def _net_prefer_ipv4():
         socket.getaddrinfo = ipv4_first
 
 
-from . import (collection as _collection, delete as _delete, download as _download, eol as _eol, files as _files, folders as _folders,  # noqa: E402,F401
+from . import (net as _net, collection as _collection, delete as _delete, download as _download, eol as _eol, files as _files, folders as _folders,  # noqa: E402,F401
                lists as _lists, lock as _lock, logs as _logs, process as _process, settings as _settings,
                tokens as _tokens)

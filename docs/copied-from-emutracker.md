@@ -14,7 +14,7 @@ same change there or open an issue in that repository.
 | `common.py` | `common.py` | Names and user agent; `ALL_OSES` removed. |
 | `logs.py` | `logs.py` | `ostracker.log`; the rename of pre-1.7.0 log names removed. |
 | `model.py` | `model.py` | `Asset` has `edition`, `cpu`, `kind`, `checksums`, `signature`, `signs`, `folder` instead of `os` and `extra`; `Release` has `line` and `channel`. |
-| `net.py` | `net.py` | Names; only SourceForge needs the plain user agent; the pj64-emu.com referer removed. |
+| `net.py` | `net.py` | Names; only SourceForge needs the plain user agent; the pj64-emu.com referer removed; each request is logged and printed only with `--verbose` (`VERBOSE`). |
 | `programs.py` | `unpack.py` (`child_env`) | New module: `child_env` plus `find_program`. Unpacking and 7-Zip not copied. |
 | `appdata.py` | `appdata.py` | Names; the pre-1.7.0 folder migration removed; `gui.json` lookups became `settings.json` (`settings_value`, `settings_folder`). |
 | `tokens.py` | `tokens.py` | Names, `OSTRACKER_GITHUB_TOKEN`; asking for a token at the keyboard (`ask_for_github_token`) not copied: it depended on `selection.py`. |

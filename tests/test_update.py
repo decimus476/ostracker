@@ -153,6 +153,19 @@ class Update(unittest.TestCase):
         self.assertIn("no keep count set", o.note)
         self.assertEqual(T.load_manifest(self.folder)["13"]["version"], "13.8.0")
 
+    def test_rebuild_with_the_same_version_archives_the_older_build(self):
+        self.entry["editions"][0]["match"] = r"-netinst(-b\d+)?\.iso$"
+        self.update()
+        folder = "/debian-cd/13.7.0/amd64/iso-cd/"
+        data = b"rebuilt" * 100
+        self.server.files[folder + "debian-13.7.0-amd64-netinst-b2.iso"] = data
+        self.server.files[folder + "SHA256SUMS"] += f"{hashlib.sha256(data).hexdigest()}  debian-13.7.0-amd64-netinst-b2.iso\n".encode()
+        p, (o,) = self.update()
+        line = self.folder / "13"
+        self.assertTrue((line / "debian-13.7.0-amd64-netinst-b2.iso").is_file())
+        self.assertTrue((line / "_archive" / "13.7.0" / "debian-13.7.0-amd64-netinst.iso").is_file())
+        self.assertEqual(list(T.load_manifest(self.folder)["13"]["files"]), ["13/debian-13.7.0-amd64-netinst-b2.iso"])
+
     def test_keep_count(self):
         self.settings["keep"]["debian/13"] = 0
         self.update()

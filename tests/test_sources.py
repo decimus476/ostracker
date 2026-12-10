@@ -133,6 +133,64 @@ class Sources(unittest.TestCase):
                 T.check_spec("t", bad)
             self.assertIn(words, str(cm.exception))
 
+    # The JSON fetchers
+
+    def test_popos_build_names_in_order(self):
+        import json
+        def build(v, name, n):
+            return json.dumps({"url": f"https://iso.example/{v}/pop-os_{v}_amd64_{name}_{n}.iso", "sha_sum": H,
+                               "size": 5, "build": str(n)}).encode()
+        self.server.files["/b/26.04/generic"] = build("26.04", "generic", 9)
+        self.server.files["/b/22.04/intel"] = build("22.04", "intel", 58)       # older name
+        spec = {"feed": self.base + "/b/{version}/{build}", "versions": ["26.04", "22.04"], "builds": ["generic|intel"]}
+        e = self.entry(spec, [{"id": "generic", "match": r"_(?:generic|intel)_"}])
+        r26, r22 = T.fetch_popos("p", e, "stable", spec, T.Want(["x86-64"]))
+        self.assertEqual([(r.line, a.name, a.version) for r in (r26, r22) for a in r.assets],
+                         [("26.04", "pop-os_26.04_amd64_generic_9.iso", "26.04-build9"),
+                          ("22.04", "pop-os_22.04_amd64_intel_58.iso", "22.04-build58")])
+
+    def test_alpine_branches_and_yaml(self):
+        self.serve("/alpine/v3.24/x", "/alpine/v3.25/x")
+        for b, v in (("3.25", "3.25.0"), ("3.24", "3.24.4")):
+            self.server.files[f"/alpine/v{b}/releases/x86_64/latest-releases.yaml"] = (
+                f"---\n-\n  title: \"Virtual\"\n  flavor: alpine-virt\n  file: alpine-virt-{v}-x86_64.iso\n"
+                f"  version: {v}\n  sha256: {H}\n  size: 7\n"
+                f"-\n  title: \"Netboot\"\n  file: alpine-netboot-{v}-x86_64.tar.gz\n  sha256: {H}\n").encode()
+        spec = {"index": self.base + "/alpine/"}
+        e = self.entry(spec, [{"id": "virt", "match": r"^alpine-virt-.*\.iso$"}], {"x86-64": "x86_64"})
+        r25, r24 = T.fetch_alpine("a", e, "stable", spec, T.Want(["x86-64"]))
+        self.assertEqual((r25.line, r25.version, r24.version), ("3.25", "3.25.0", "3.24.4"))
+        (a,) = r25.assets
+        self.assertEqual((a.name, a.size, a.digest, a.signs), ("alpine-virt-3.25.0-x86_64.iso", 7, "sha256:" + H, "file"))
+        self.assertTrue(a.signature.endswith("alpine-virt-3.25.0-x86_64.iso.asc"))
+
+    def test_tails(self):
+        import json
+        self.server.files["/tails.json"] = json.dumps({"installations": [{"version": "7.19", "installation-paths": [
+            {"type": "img", "target-files": [{"url": "https://dl.example/tails-amd64-7.19.img", "sha256": H, "size": 3}]},
+            {"type": "iso", "target-files": [{"url": "https://dl.example/tails-amd64-7.19.iso", "sha256": H, "size": 3}]}]}]}).encode()
+        spec = {"feed": self.base + "/tails.json"}
+        e = self.entry(spec, [{"id": "usb", "match": r"\.img$"}, {"id": "iso", "match": r"\.iso$"}])
+        (r,) = T.fetch_tails("t", e, "stable", spec, T.Want(["x86-64"]))
+        self.assertEqual((r.version, r.line, sorted(a.edition for a in r.assets)), ("7.19", "stable", ["iso", "usb"]))
+        self.assertEqual(r.assets[0].signature, r.assets[0].url + ".sig")
+
+    def test_libreelec_stable_and_testing(self):
+        import json
+        def img(dev, v):
+            return {"releases": {"0": {"image": {"name": f"LibreELEC-{dev}-{v}.img.gz", "sha256": H, "size": "4", "subpath": ""}}}}
+        self.server.files["/releases.json"] = json.dumps({
+            "LibreELEC-12.2": {"url": "http://releases.example/", "project": {"Generic.x86_64": img("Generic.x86_64", "12.2.1"),
+                                                                              "RPi2.arm": img("RPi2.arm", "12.2.1")}},
+            "LibreELEC-13.0": {"url": "http://releases.example/", "project": {"Generic.x86_64": img("Generic.x86_64", "12.95.1")}}}).encode()
+        spec = {"feed": self.base + "/releases.json"}
+        e = self.entry(spec, [{"id": "generic", "match": "Generic"}, {"id": "rpi2", "match": "RPi2"}],
+                       {"x86-64": "x86_64", "other": "arm"})
+        (stable,) = T.fetch_libreelec("l", e, "stable", spec, T.Want(["x86-64"]))
+        (testing,) = T.fetch_libreelec("l", e, "testing", spec, T.Want(["x86-64"]))
+        self.assertEqual((stable.version, testing.version), ("12.2.1", "12.95.1"))
+        self.assertEqual([a.url for a in stable.assets], ["https://releases.example/LibreELEC-Generic.x86_64-12.2.1.img.gz"])
+
 
 class PerFileHash(unittest.TestCase):
     def test_bare_hash_or_alias_name(self):

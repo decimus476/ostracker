@@ -31,19 +31,16 @@ doesn't, so OS Tracker splits them into text plus a detached signature first.
 | Manjaro | download page links (download.manjaro.org) | folders per edition and version | `<file>.sha256` | `<file>.sig` (the ISO) | 26.1.0 (Aug 2026) | page links + per-file |
 | EndeavourOS | a mirror it lists | name (`Titan-Nova-2026.08.15`) | `<file>.sha512sum` | `<file>.sig` | 2026-08-15 | file versions + per-file |
 | CachyOS | download page links (iso.cachyos.org) | folder `261123/` | `<file>.sha256` | `<file>.sig` | 2026-11-23 | page links + per-file |
-| Pop!_OS | api.pop-os.org JSON | `build` | in the JSON | none | 24.04 build 20 | JSON |
 | Zorin OS (Core) | mirrors (ibiblio) | folder `18/`, name `18.2` | on a help page only | none | 18.2 | page checksums (accepted, noted as its weak point) |
 | elementary OS | download page, links with a time token | name | **none found** | none | 8.1 (Feb 2026) | import only (link to its page), 0.5.0 |
 | MX Linux | SourceForge `/Final/<edition>/` | name `MX-25.3` | `<file>.sha256` | `.sha256.asc` | 25.3 | sourceforge + per-file |
 | NixOS | channels.nixos.org `latest-...` | redirect target | `<file>.sha256` | none | 25.11 | redirect |
-| Alpine Linux | latest-releases.yaml | in the YAML | sha256 in the YAML | `<file>.asc` | 3.25.0 (2026-12-03) | JSON (YAML) |
 | Gentoo | distfiles.gentoo.org autobuilds | `latest-iso.txt` (clearsigned) | `.iso.DIGESTS` | clearsigned | 2026-12-06 | pointer file |
 | Void Linux | repo-default.voidlinux.org/live | folder `20250401/` | sha256sum.txt | sha256sum.sig (signify) | **2025-04-01** | left out: fails the 1-year rule |
 | Rocky Linux | download.rockylinux.org | folders `10.3/` | CHECKSUM | CHECKSUM.asc | 10.3 | mirror |
 | AlmaLinux | repo.almalinux.org | folders | CHECKSUM | clearsigned | 10.3 | mirror (clearsigned) |
 | CentOS Stream | mirror.stream.centos.org | `20261207.0` in the name | `<file>.SHA256SUM` | none | 2026-12-07 | file versions + per-file |
 | Kali Linux | cdimage.kali.org | folders `kali-2026.3/`, `kali-weekly/` | SHA256SUMS | SHA256SUMS.gpg | 2026.3 | mirror |
-| Tails | tails.net latest.json | in the JSON | sha256 in the JSON | `<file>.sig` | 7.19 | JSON |
 | Qubes OS | the kernel.org mirror its download page links | `R4.3.2` in the name | `<file>.DIGESTS` | `<file>.asc` (the ISO; key per release) | 4.3.2 | file versions + per-file |
 
 ## Linux: Tools
@@ -63,7 +60,6 @@ doesn't, so OS Tracker splits them into text plus a detached signature first.
 | Proxmox VE | enterprise.proxmox.com/iso | `<file>.sha256` | `<file>.asc` (the ISO) | 9.3-1 | file versions + per-file |
 | TrueNAS CE | download page links (download.sys.truenas.net) | `<file>.sha256` | `<file>.gpg` | 25.10.8 | page links + per-file |
 | XCP-ng | updates.xcp-ng.org/isos | SHA256SUMS | SHA256SUMS.asc | 8.3.0-20260806 | file versions |
-| LibreELEC | releases.libreelec.tv/releases.json | sha256 in the JSON | none | (per board) | JSON |
 | OSMC | download page (ftp.fau.de) | **MD5 only** | none | 2026-09-20 | accepted, shown as "MD5 only" |
 
 ## BSD

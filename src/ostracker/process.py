@@ -217,7 +217,7 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
         if problem:
             out.failed += [(a.name, problem) for a in ready]
             return out
-        delivered = {}                       # (edition, cpu) -> the version delivered
+        delivered = {}                       # (edition, cpu) -> the file delivered for it
         with progress_cls([a.size or 0 for a in ready]) as progress:
             for a in ready:
                 try:
@@ -226,29 +226,31 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                     if a.checksums:
                         status = cache[a.checksums][1]
                     if a.signs == "file" and a.signature:
-                        sig = tmp / (a.name + ".sig")
+                        sig_name = a.signature.rsplit("/", 1)[-1]          # as published: .sig, .asc, .gpg
+                        sig = tmp / sig_name
                         sig.write_bytes(fetch_small(a.signature))
                         try:
                             status = _checks.verify_signature(part, sig, p.entry)
                         except _checks.BadSignature:
                             part.unlink(missing_ok=True)
                             raise
-                        shutil.copyfile(sig, line_dir / (a.name + ".sig"))
-                        state.setdefault("sidecars", {})[a.name + ".sig"] = a.version or release.version
+                        shutil.copyfile(sig, line_dir / sig_name)
+                        state.setdefault("sidecars", {})[sig_name] = a.version or release.version
                     dest = line_dir / a.name
                     part.replace(dest)
                     state["files"][rp_of(release, a)] = {
                         "key": release.key, "version": a.version or release.version, "sig": a.sig, "sha256": sha,
                         "edition": a.edition, "cpu": a.cpu, "signature": status}
-                    delivered[(a.edition, a.cpu)] = a.version or release.version
+                    delivered[(a.edition, a.cpu)] = rp_of(release, a)
                     out.downloaded.append((a.name, dest.stat().st_size))
                     _logs.LOG.info(f"downloaded {dest} (signature: {status})")
                 except Exception as e:
                     out.failed.append((a.name, str(e)))
                     _logs.LOG.error(f"{p.eid}: {a.name}: {e}")
-        # Older versions of what was just delivered move to the archive
+        # Older files of what was just delivered (an older version, or an older build of the same
+        # version: Rocky's rebuilt boot image) move to the archive, under their own version
         for rp, rec in list(state["files"].items()):
-            if (rec.get("edition"), rec.get("cpu")) in delivered and rec.get("version") != delivered[(rec.get("edition"), rec.get("cpu"))]:
+            if delivered.get((rec.get("edition"), rec.get("cpu")), rp) != rp:
                 if _files.archive_file(p.folder / rp, rec["version"], rec.get("sha256")):
                     out.archived.append(rp)
                 del state["files"][rp]

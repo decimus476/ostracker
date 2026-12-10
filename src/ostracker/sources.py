@@ -15,6 +15,10 @@ Sources:
                a checksum file per folder or per image
     archlinux  Arch's release feed (JSON): one ISO a month, signed by a release engineer
     fedora     Fedora's releases.json: every image of every current release, with its SHA-256
+    popos      System76's build API (Pop!_OS)
+    alpine     Alpine's latest-releases.yaml, per branch
+    tails      Tails' latest.json
+    libreelec  LibreELEC's releases.json (an image per device)
 """
 import re
 import urllib.error
@@ -338,13 +342,175 @@ def fetch_fedora(eid, entry, channel, spec, want):
     return out
 
 
-FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora}
+# --------------------------------------------------------------------------
+# popos: System76's build API, one build per graphics edition, version and CPU type
+#   "feed":     "https://api.pop-os.org/builds/{version}/{build}?arch={cpu}"
+#   "versions": ["26.04", "24.04"]   the releases to ask for (a missing one answers 404)
+#   "builds":   ["generic|intel", "nvidia"]   (a|b: a, or b where a isn't found)
+# --------------------------------------------------------------------------
+def fetch_popos(eid, entry, channel, spec, want):
+    out = []
+    for version in sorted(spec["versions"], key=version_key, reverse=True):
+        if not want.supported(version, version):
+            continue
+        assets = []
+        for builds in spec["builds"]:
+            for cpu in want.cpus:
+                src = _src_cpu(entry, cpu)
+                if not src:
+                    continue
+                d = None
+                for build in builds.split("|"):         # names to try in order ("generic|intel")
+                    try:
+                        d = _net.get_json(_fill(spec["feed"], version=version, build=build, cpu=src))
+                        break
+                    except urllib.error.HTTPError as e:
+                        if e.code != 404:
+                            raise
+                if d is None:
+                    continue
+                url, sha = d.get("url", ""), d.get("sha_sum", "")
+                name = url.rsplit("/", 1)[-1]
+                ed = _sorting.edition_of(entry, name)
+                if ed is None or not url.startswith("https://") or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                    continue
+                assets.append(_model.Asset(name, url, size=int(d.get("size") or 0), digest="sha256:" + sha, sig=sha,
+                                           edition=ed["id"], cpu=cpu, kind=ed["kind"],
+                                           version=f"{version}-build{d.get('build', '')}"))
+        if assets:
+            key = version + ":" + ",".join(sorted(a.sig for a in assets))
+            out.append(_model.Release(version, key, assets, line=version, channel=channel))
+    return out
+
+
+# --------------------------------------------------------------------------
+# alpine: each branch's latest-releases.yaml (every image with its SHA-256), signed per image
+#   "index": "https://dl-cdn.alpinelinux.org/alpine/"   (branches v3.25/, v3.24/... in it)
+# --------------------------------------------------------------------------
+def _simple_yaml_list(text):
+    """The items of a YAML list of flat mappings (what latest-releases.yaml is), as dicts."""
+    items = []
+    for line in text.splitlines():
+        if line.startswith("-"):
+            items.append({})
+            line = " " + line[1:]
+        m = re.match(r"^\s+([\w-]+):\s*(.*?)\s*$", line)
+        if m and items:
+            items[-1][m.group(1)] = m.group(2).strip("'\"")
+    return items
+
+
+def fetch_alpine(eid, entry, channel, spec, want):
+    branches = [m.group(1) for name in listing(spec["index"]) if (m := re.match(r"^v(\d+\.\d+)/$", name))]
+    out = []
+    for branch in sorted(branches, key=version_key, reverse=True):
+        if not want.supported(branch, branch):
+            continue
+        assets, versions = [], []
+        for cpu in want.cpus:
+            src = _src_cpu(entry, cpu)
+            if not src:
+                continue
+            folder = f"{spec['index']}v{branch}/releases/{src}/"
+            try:
+                items = _simple_yaml_list(_net.get_text(folder + "latest-releases.yaml"))
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    continue
+                raise
+            for it in items:
+                name, sha = it.get("file", ""), it.get("sha256", "")
+                ed = _sorting.edition_of(entry, name)
+                if ed is None or "/" in name or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                    continue
+                versions.append(it.get("version", ""))
+                assets.append(_model.Asset(name, folder + name, size=int(it.get("size") or 0), digest="sha256:" + sha,
+                                           sig=sha, edition=ed["id"], cpu=cpu, kind=ed["kind"],
+                                           signature=folder + name + ".asc", signs="file"))
+        if assets:
+            version = max(versions, key=version_key)
+            out.append(_model.Release(version, version + ":" + ",".join(sorted(a.sig for a in assets)), assets,
+                                      line=branch, channel=channel))
+    return out
+
+
+# --------------------------------------------------------------------------
+# tails: https://tails.net/install/v2/Tails/amd64/stable/latest.json, signed per image
+# --------------------------------------------------------------------------
+def fetch_tails(eid, entry, channel, spec, want):
+    if "x86-64" not in want.cpus:
+        return []
+    data = _net.get_json(spec["feed"])
+    inst = (data.get("installations") or [None])[0]
+    if not inst:
+        raise SourceError("latest.json lists no installation")
+    assets = []
+    for path in inst.get("installation-paths", []):
+        for f in path.get("target-files", []):
+            url, sha = f.get("url", ""), f.get("sha256", "")
+            name = url.rsplit("/", 1)[-1]
+            ed = _sorting.edition_of(entry, name)
+            if ed is None or not url.startswith("https://") or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                continue
+            assets.append(_model.Asset(name, url, size=int(f.get("size") or 0), digest="sha256:" + sha, sig=sha,
+                                       edition=ed["id"], cpu="x86-64", kind=ed["kind"],
+                                       signature=url + ".sig", signs="file"))
+    if not assets:
+        return []
+    version = str(inst.get("version", ""))
+    return [_model.Release(version, version + ":" + ",".join(sorted(a.sig for a in assets)), assets,
+                           line=channel, channel=channel)]
+
+
+# --------------------------------------------------------------------------
+# libreelec: https://releases.libreelec.tv/releases.json, an image per device
+#   Sections "LibreELEC-13.0"...; images numbered x.9y are test builds of the next version
+#   (testing), the others stable. The newest section with images for the channel is used.
+# --------------------------------------------------------------------------
+def fetch_libreelec(eid, entry, channel, spec, want):
+    data = _net.get_json(spec["feed"])
+    by_src = {_src_cpu(entry, c): c for c in want.cpus if _src_cpu(entry, c)}
+    best = None
+    for section in data.values():
+        base = "https://" + re.sub(r"^https?://", "", section.get("url", "")).rstrip("/") + "/"
+        assets, versions = [], []
+        for device, d in (section.get("project") or {}).items():
+            rel = d.get("releases") or {}
+            if not rel:
+                continue
+            img = rel[max(rel, key=lambda k: int(k) if k.isdigit() else -1)].get("image") or {}
+            name, sha = img.get("name", ""), img.get("sha256", "")
+            m = re.search(r"-(\d+\.\d+\.\d+)\.img\.gz$", name)
+            cpu = by_src.get(device.rsplit(".", 1)[-1])
+            ed = _sorting.edition_of(entry, name)
+            if not m or cpu is None or ed is None or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                continue
+            if (int(m.group(1).split(".")[1]) >= 90) != (channel == "testing"):
+                continue
+            versions.append(m.group(1))
+            sub = img.get("subpath", "").strip("/")
+            assets.append(_model.Asset(name, base + (sub + "/" if sub else "") + name, size=int(img.get("size") or 0),
+                                       digest="sha256:" + sha, sig=sha, edition=ed["id"], cpu=cpu, kind=ed["kind"]))
+        if assets:
+            version = max(versions, key=version_key)
+            if best is None or version_key(version) > version_key(best.version):
+                best = _model.Release(version, version + ":" + ",".join(sorted(a.sig for a in assets)), assets,
+                                      line=channel, channel=channel)
+    return [best] if best else []
+
+
+FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora,
+            "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec}
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
     "mirror": ({"versions", "checksums"}, {"line", "folders", "files", "signature", "signs"}),
     "archlinux": ({"feed", "mirror"}, set()),
     "fedora": ({"feed"}, set()),
+    "popos": ({"feed", "versions", "builds"}, set()),
+    "alpine": ({"index"}, set()),
+    "tails": ({"feed"}, set()),
+    "libreelec": ({"feed"}, set()),
 }
 
 
@@ -355,7 +521,7 @@ def check_spec(where, spec):
     if not required <= keys or keys - required - optional:
         raise _lists.ListError(f"{where}: {spec['source']} needs {sorted(required)}"
                                + (f" and may have {sorted(optional)}" if optional else ""))
-    for key in ("feed", "mirror"):
+    for key in ("feed", "mirror", "index"):
         if key in spec:
             _lists._https(f"{where}: {key}", spec[key])
     if spec["source"] == "mirror":

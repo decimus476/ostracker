@@ -31,6 +31,9 @@ class _GitHubRedirect(urllib.request.HTTPRedirectHandler):
 _GITHUB_OPENER = urllib.request.build_opener(_GitHubRedirect)
 
 
+
+VERBOSE = {"on": False}       # print each web request (--verbose)
+
 def _is_github_api(url):
     parts = urllib.parse.urlsplit(url)
     return parts.scheme == "https" and (parts.hostname or "").lower() == "api.github.com"
@@ -51,7 +54,10 @@ def http_open(url, retries=2, timeout=20, plain_ua=False, extra_headers=None):
     headers.update(extra_headers or {})
     last = None
     for attempt in range(retries):
-        print(f"    GET {url}" + (f" (retry {attempt})" if attempt else ""), flush=True)
+        said = f"GET {url}" + (f" (retry {attempt})" if attempt else "")
+        _logs.LOG.debug(said)
+        if VERBOSE["on"]:
+            print("    " + said, flush=True)
         try:
             req = urllib.request.Request(url, headers=headers)
             if github_api and token:
@@ -101,4 +107,4 @@ def get_text(url):
         return r.read().decode("utf-8", "replace")
 
 
-from . import common as _common  # noqa: E402,F401  (used inside functions; imported last)
+from . import logs as _logs, common as _common  # noqa: E402,F401  (used inside functions; imported last)
