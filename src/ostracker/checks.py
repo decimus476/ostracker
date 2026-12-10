@@ -6,6 +6,8 @@
                                               (a bare hash, as some per-file .sha256 files hold: name "")
     verify_signature(data, sig, entry)        "ok" or "not checked: ..."; raises BadSignature
                                               (sig None: data is clearsigned, split_clearsigned)
+    signed_text(text)                         what a self-signed file's signature covers (clearsigned
+                                              or signify -e): the only part checksums are read from
 
 Checksum files come in two styles, both read here (and both may sit inside a clearsigned PGP
 message, as Fedora's CHECKSUM files do):
@@ -89,6 +91,18 @@ def split_clearsigned(text):
         raise BadSignature("not a clearsigned file (no signed message and signature in it)")
     lines = [line[2:] if line.startswith("- ") else line for line in m.group(2).splitlines()]
     return "\n".join(line.rstrip(" \t") for line in lines), m.group(3) + "\n"
+
+
+def signed_text(text):
+    """The part of a file carrying its own signature that the signature covers: an OpenPGP
+    clearsigned file's text (split_clearsigned), or what follows the two signature lines of a
+    signify file made with -e (OpenBSD's SHA256.sig). Raises BadSignature for anything else."""
+    if text.startswith("untrusted comment:"):
+        lines = text.split("\n", 2)
+        if len(lines) < 3:
+            raise BadSignature("not a signify signature with the signed text in it")
+        return lines[2]
+    return split_clearsigned(text)[0]
 
 
 def verify_signature(data, sig, entry, keys_dir=None):

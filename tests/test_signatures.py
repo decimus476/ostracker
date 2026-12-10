@@ -219,6 +219,17 @@ class Signify(unittest.TestCase):
         with self.assertRaises(T.BadSignature):
             T.verify_signature(changed, None, self.entry, keys_dir=self.keys)
 
+    def test_checksums_read_from_the_signed_file(self):
+        # How an update reads OpenBSD's SHA256.sig: checked, then the checksums after its two
+        # signature lines (process._checked_sums, as for a clearsigned file)
+        data = self.sign("test-80-base").read_bytes()
+        p = mock.Mock(entry=self.entry)
+        real = T.verify_signature
+        with mock.patch.object(sys.modules["ostracker.process"], "fetch_small", lambda url: data), \
+                mock.patch.object(T, "verify_signature", lambda path, sig, entry: real(path, sig, entry, keys_dir=self.keys)):
+            sums, status, _, _ = T._checked_sums(p, "https://x/SHA256.sig", T.INLINE, {}, self.tmp)
+        self.assertEqual((sums, status), ({"cd80.iso": "sha256:" + "ab" * 32}, "ok"))
+
     def test_detached(self):
         sig = self.sign("test-81-base", embedded=False)
         self.assertEqual(T.verify_signature(self.sums, sig, self.entry, keys_dir=self.keys), "ok")

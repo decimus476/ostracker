@@ -229,8 +229,10 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] README
 - [x] Releases: `CHANGELOG.md`, `packaging/release.sh` (copied from Emu Tracker), a workflow that
       publishes the GitHub release from a pushed tag
-- [ ] A real end-to-end run (update, verify, a second update, trim) on a few small images, then
-      `packaging/release.sh 0.1.0`
+- [x] A real end-to-end run (update, verify, a second update, trim) on a few small images
+      (December 10, 2026: OpenBSD cd, Alpine virt, Memtest86+, x86-64 and ARM64; it found two
+      bugs, fixed: OpenBSD's signed SHA256.sig, and a same-name image's own signature archived)
+- [ ] `packaging/release.sh 0.1.0`
 
 ### 0.2.0: Docker
 

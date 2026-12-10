@@ -242,6 +242,31 @@ class Update(unittest.TestCase):
         self.assertTrue((line / "_archive" / "20261130" / "SHA256SUMS").is_file())       # its checksums went with it
         self.assertEqual([c.state for c in T.verify_folder(self.folder) if c.path.endswith(".iso")], ["ok", "ok"])
 
+    def test_same_name_new_build_archives_its_own_signature_too(self):
+        # A rebuild under the same name whose image is signed on its own (name.iso.sig): the old
+        # signature goes to the archive with the old image instead of being overwritten
+        folder = "/weekly/amd64/iso-cd/"
+        self.entry["editions"][0]["match"] = r"^debian-(?:[\d.]+|testing)-[a-z0-9]+-netinst\.iso$"
+        self.entry["channels"]["rolling"] = {"source": "dated", "folders": [self.base + "/weekly/{cpu}/iso-cd/"],
+                                             "checksums": "SHA256SUMS", "signature": "{file}.sig", "signs": "file"}
+        self.settings["follow"]["debian"]["channels"] = ["rolling"]
+        self.settings["frequency"] = {"debian": "every"}
+        self.server.dates = {}
+
+        def build(data, date):
+            self.server.files[folder + "debian-testing-amd64-netinst.iso"] = data
+            self.server.files[folder + "debian-testing-amd64-netinst.iso.sig"] = b"good signature"
+            self.server.files[folder + "SHA256SUMS"] = f"{hashlib.sha256(data).hexdigest()}  debian-testing-amd64-netinst.iso\n".encode()
+            self.server.dates[folder + "SHA256SUMS"] = date
+        build(b"week one" * 50, "Mon, 30 Nov 2026 08:42:58 GMT")
+        self.update()
+        build(b"week two" * 50, "Mon, 07 Dec 2026 08:42:58 GMT")
+        p, (o,) = self.update()
+        self.assertIn("rolling/debian-testing-amd64-netinst.iso.sig", o.archived)
+        old = self.folder / "rolling" / "_archive" / "20261130"
+        self.assertTrue((old / "debian-testing-amd64-netinst.iso.sig").is_file())
+        self.assertTrue((self.folder / "rolling" / "debian-testing-amd64-netinst.iso.sig").is_file())
+
     def test_keep_count(self):
         self.settings["keep"]["debian/13"] = 0
         self.update()

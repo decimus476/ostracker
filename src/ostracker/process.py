@@ -179,7 +179,7 @@ def _checked_sums(p, url, sig_url, cache, tmp):
             status = _checks.verify_signature(path, sig, p.entry)       # raises BadSignature
         text = data.decode("utf-8", "replace")
         if sig_url == INLINE:           # only what the signature covers: not lines added around it
-            text = _checks.split_clearsigned(text)[0]
+            text = _checks.signed_text(text)
         cache[url] = (_checks.parse_checksums(text), status, path,
                       tmp / f"sig{len(cache)}" if sig_url and sig_url != INLINE else None)
     return cache[url]
@@ -256,6 +256,12 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                         except _checks.BadSignature:
                             part.unlink(missing_ok=True)
                             raise
+                        before = state.get("sidecars", {}).get(sig_name)
+                        if before and before != (a.version or release.version):
+                            # the same name for a new build's signature: the old one goes with
+                            # its image to the archive, not overwritten
+                            if _files.archive_file(line_dir / sig_name, before):
+                                out.archived.append(f"{release.line}/{sig_name}")
                         shutil.copyfile(sig, line_dir / sig_name)
                         state.setdefault("sidecars", {})[sig_name] = a.version or release.version
                     dest = line_dir / a.name
