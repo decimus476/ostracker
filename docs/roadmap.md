@@ -210,11 +210,12 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Folders: the layout above, folders of their own per kind (`settings.json` `folders`,
       `ostracker folder --kind <kind> <path>`, moving what's there with `--move`)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
-- [ ] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
+- [x] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
       Alpine...), and the ones specific distros need (done: `mirror` with versions from folders,
       file names or page links and per-file checksums, `archlinux`, `fedora`, and the JSON feeds of Pop!_OS, Alpine, Tails and LibreELEC, `redirect` (NixOS, also unstable), `gentoo`, `sourceforge` and `github`,
-      `dated` (Debian's weekly testing builds), Fedora Rawhide, FreeBSD's RCs and snapshots;
-      still to do: the fetchers in the survey)
+      `dated` (Debian's weekly testing builds), Fedora Rawhide, FreeBSD's RCs and snapshots.
+      The survey's last two, Void and DragonFly, stay left out: still no release in a year when
+      checked again on December 10, 2026)
 - [x] Sorting files: edition, CPU type, kind of image
 - [x] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
       (checksum files, sqv and gpg, clearsigned files, gpg for formats sqv refuses, `signify` for
@@ -335,7 +336,8 @@ Server, Bazzite, openSUSE Aeon.
 
 - **Slackware:** no release since 15.0 (2022), so it fails the 1-year rule.
 - **Void Linux** (newest live images April 2025) and **DragonFly BSD** (6.4.2, May 2025): fail the
-  1-year rule (December 2026). Looked at again at the quarterly review.
+  1-year rule (December 2026; checked again December 10, 2026, still nothing newer). Looked at
+  again at the quarterly review.
 - **Ventoy and other USB writers:** they're tools for making USB sticks, not bootable images.
 - **Hiren's BootCD PE and similar:** built by third parties from Windows.
 
