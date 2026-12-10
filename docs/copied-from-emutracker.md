@@ -42,6 +42,8 @@ same change there or open an issue in that repository.
   `test_update.py`, `test_lists.py`, `test_signatures.py`.
 - **Written new, after Emu Tracker's:** `scripts/format_list.py` (OS Tracker's list is nested
   deeper: editions and channels are opened up).
-- **Still to write for 0.1.0:** the list health check (`scripts/list_health.py`).
+- **Written after Emu Tracker's:** `scripts/list_health.py` (the issue handling and the report are
+  Emu Tracker's; the checks are new: they go through `process.plan` and check signatures) and
+  `.github/workflows/list-health.yml`.
 - **Copied at 0.3.0:** the desktop app (`app/`), packaging, the release script and the CI
   workflow, from whatever Emu Tracker's version is then.

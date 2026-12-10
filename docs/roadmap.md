@@ -223,7 +223,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] `settings.json` and the subcommands (folder, cpu, list, follow, unfollow, keep,
       frequency, explain, update)
 - [x] `verify`, `trim`, `delete` on the new layout
-- [ ] List health script and weekly workflow
+- [x] List health script and weekly workflow (`scripts/list_health.py`, `.github/workflows/list-health.yml`)
 - [ ] Runs from source (`python3 ostracker.py`) and with the Nix flake
 - [ ] README
 
