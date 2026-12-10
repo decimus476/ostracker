@@ -230,6 +230,43 @@ class Sources(unittest.TestCase):
                          (self.base + "/arm64/20261206T234605Z/install-arm64-minimal-20261206T234605Z.iso",
                           self.base + "/arm64/20261206T234605Z/install-arm64-minimal-20261206T234605Z.iso.sha256", "inline"))
 
+    def sf_feed(self, project, paths):
+        items = "".join(
+            f"<item><title><![CDATA[{p}]]></title><media:content url=\"x\" filesize=\"{size}\">"
+            f"<media:hash algo=\"md5\">{md5}</media:hash></media:content></item>" for p, size, md5 in paths)
+        self.server.files[f"/rss/{project}"] = (
+            '<?xml version="1.0"?><rss xmlns:media="http://video.search.yahoo.com/mrss/" version="2.0">'
+            f"<channel>{items}</channel></rss>").encode()
+
+    def test_sourceforge(self):
+        md5 = "c" * 32
+        self.sf_feed("tool", [("/live/2.0-1/tool-2.0-1-amd64.iso.sha256", 1, md5), ("/live/2.0-1/tool-2.0-1-amd64.iso", 70, md5),
+                              ("/live/2.0-1/tool-2.0-1-amd64.zip", 60, md5), ("/live/1.9-4/tool-1.9-4-amd64.iso", 50, md5),
+                              ("/live/1.9-4/tool-1.9-4-i686.iso", 40, md5), ("/other/3.0-1/tool-3.0-1-amd64.iso", 1, md5)])
+        spec = {"project": "tool", "path": "/live/", "match": r"^([\d.]+-\d+)/", "checksums": "{file}.sha256"}
+        e = self.entry(spec, [{"id": "iso", "match": r"\.iso$"}, {"id": "zip", "match": r"\.zip$"}])
+        with mock.patch.object(T, "SF_FEED", self.base + "/rss/{project}"), \
+                mock.patch.object(T, "SF_FILES", self.base + "/sf/{project}"):
+            (r,) = T.fetch_sourceforge("t", e, "stable", spec, T.Want(["x86-64"]))
+            iso, zip_ = sorted(r.assets, key=lambda a: a.edition)
+            self.assertEqual((r.version, iso.url, iso.size), ("2.0-1", self.base + "/sf/tool/live/2.0-1/tool-2.0-1-amd64.iso", 70))
+            self.assertEqual((iso.checksums, iso.digest), (iso.url + ".sha256", ""))      # the project's own checksum
+            self.assertEqual((zip_.checksums, zip_.digest), ("", "md5:" + md5))           # else SourceForge's MD5
+            # A checksum list on the project's own site
+            spec["checksums"] = "https://tool.example/CHECKSUMS.TXT"
+            (r,) = T.fetch_sourceforge("t", e, "stable", spec, T.Want(["x86-64"]))
+            self.assertEqual({a.checksums for a in r.assets}, {"https://tool.example/CHECKSUMS.TXT"})
+
+    def test_sourceforge_spec_checks(self):
+        spec = {"source": "sourceforge", "project": "tool", "path": "/live/", "match": r"^([\d.]+)/",
+                "checksums": "http://tool.example/CHECKSUMS.TXT"}
+        with self.assertRaises(T.ListError):
+            T.check_spec("t", spec)                                                       # not https
+        spec["checksums"] = "{file}.sha256"
+        T.check_spec("t", spec)
+        with self.assertRaises(T.ListError):
+            T.check_spec("t", dict(spec, match="^[\\d.]+/"))                           # no (group)
+
 
 class PerFileHash(unittest.TestCase):
     def test_bare_hash_or_alias_name(self):

@@ -19,10 +19,13 @@ Sources:
     alpine     Alpine's latest-releases.yaml, per branch
     tails      Tails' latest.json
     libreelec  LibreELEC's releases.json (an image per device)
+    sourceforge  a SourceForge project's file feed (RSS: every file, its size and MD5); the
+               project's own checksum files where it has them
     gentoo     Gentoo's latest-iso.txt per CPU type (its weekly builds), a clearsigned .sha256 per image
     redirect   a "latest" link per line, edition and CPU type, whose target names the version (NixOS)
 """
 import re
+import xml.etree.ElementTree as ET
 import urllib.error
 import urllib.parse
 from dataclasses import dataclass, field
@@ -150,8 +153,21 @@ def fetch_mirror(eid, entry, channel, spec, want):
                 else:
                     url = name if how == "links" else v["index"] + name
                     found.setdefault(m.group(1), (v["index"], []))[1].append((url, cpu))
+
+    def assets_of(version):
+        index, files = found[version]
+        if files is None:
+            return _folder_assets(entry, spec, index, version, want)
+        return _file_assets(entry, spec, version, files, want)
+    return _releases(found, assets_of, spec, channel, want)
+
+
+def _releases(versions, assets_of, spec, channel, want):
+    """A Release per release line from the versions found: the newest version with files, an
+    edition it doesn't have (a folder still being filled, or a respin of one image: Ubuntu
+    24.04.5.1) coming from the version before. assets_of(version) -> [Asset]."""
     lines = {}
-    for version in found:
+    for version in versions:
         if "line" in spec:
             m = re.match(spec["line"], version)
             if not m:
@@ -165,15 +181,9 @@ def fetch_mirror(eid, entry, channel, spec, want):
         vs.sort(key=version_key, reverse=True)
         if not want.supported(line, vs[0]):
             continue
-        # The newest version with files; an edition it doesn't have (a folder still being
-        # filled, or a respin of one image: Ubuntu 24.04.5.1) comes from the version before
         release = None
         for version in vs[:2]:
-            index, files = found[version]
-            if files is None:
-                assets = _folder_assets(entry, spec, index, version, want)
-            else:
-                assets = _file_assets(entry, spec, version, files, want)
+            assets = assets_of(version)
             if not assets:
                 continue
             if release is None:
@@ -199,17 +209,17 @@ def _asset(entry, spec, url, cpu, vals, names):
         return None
     vals = dict(vals, file=name)
 
-    def there(n):
-        return bool(n) and (names is None or n in names)
+    def there(n):              # a whole link (the project's own site): not in the listing
+        return bool(n) and (names is None or n in names or "://" in n)
     # "checksums" (and "signature" with it) may name several files to try, in order
-    sums_list = _listed(spec["checksums"])
+    sums_list = _listed(spec.get("checksums", ""))
     sig_list = _listed(spec.get("signature", ""))
     i = next((i for i, t in enumerate(sums_list) if there(_fill(t, **vals))), 0)
     sums = _fill(sums_list[i], **vals)
     sig = _fill(sig_list[min(i, len(sig_list) - 1)], **vals) if spec.get("signature") else ""
     return _model.Asset(name, url, edition=ed["id"], cpu=cpu, kind=ed["kind"],
-                        checksums=folder + sums if there(sums) else "",
-                        signature=folder + sig if there(sig) else "",
+                        checksums=urllib.parse.urljoin(folder, sums) if there(sums) else "",
+                        signature=urllib.parse.urljoin(folder, sig) if there(sig) else "",
                         signs=spec.get("signs", "checksums") if sig or spec.get("signs") == "inline" else "checksums",
                         folder=folder.rstrip("/").rsplit("/", 1)[-1])
 
@@ -563,6 +573,74 @@ def fetch_redirect(eid, entry, channel, spec, want):
 
 
 # --------------------------------------------------------------------------
+# sourceforge: a project's file feed, https://sourceforge.net/projects/<project>/rss?path=<path>
+#   "project":   "systemrescuecd"
+#   "path":      the folder holding every version ("/sysresccd-x86/")
+#   "match":     pattern for a file's path below it; its (group) is the version ("^([\\d.]+)/")
+#   "checksums", "signature", "signs", "line", "files": as for mirror. "checksums" may be a whole
+#                link to the project's own site (GParted's CHECKSUMS.TXT). Without one, the MD5
+#                SourceForge gives is the check.
+# --------------------------------------------------------------------------
+SF_FEED = "https://sourceforge.net/projects/{project}/rss?path={path}&limit=100"
+SF_FILES = "https://downloads.sourceforge.net/project/{project}"
+_MEDIA = "{http://video.search.yahoo.com/mrss/}"
+
+
+def sourceforge_files(project, path):
+    """[(path, size, md5)] in a SourceForge project's folder (and below it), newest first."""
+    xml = _net.get_text(_fill(SF_FEED, project=project, path=urllib.parse.quote(path)))
+    out = []
+    for item in ET.fromstring(xml).iter("item"):
+        title = (item.findtext("title") or "").strip()
+        content = item.find(_MEDIA + "content")
+        size, md5 = 0, ""
+        if content is not None:
+            size = int(content.get("filesize") or 0) if (content.get("filesize") or "").isdigit() else 0
+            h = content.find(_MEDIA + "hash")
+            if h is not None and (h.get("algo") or "").lower() == "md5" and re.fullmatch(r"[0-9a-f]{32}", (h.text or "").strip()):
+                md5 = h.text.strip()
+        out.append((title, size, md5))
+    return out
+
+
+def fetch_sourceforge(eid, entry, channel, spec, want):
+    base = spec["path"].rstrip("/") + "/"
+    pattern = re.compile(spec["match"])
+    found, meta, names = {}, {}, {}
+    for path, size, md5 in sourceforge_files(spec["project"], spec["path"]):
+        if not path.startswith(base):
+            continue
+        folder, name = path.rsplit("/", 1)
+        url = SF_FILES.format(project=spec["project"]) + urllib.parse.quote(path)
+        names.setdefault(folder, set()).add(name)
+        meta[url] = (size, md5, folder)
+        m = pattern.match(path[len(base):])
+        if m:
+            found.setdefault(m.group(1), []).append(url)
+
+    def assets_of(version):
+        assets = []
+        for url in found[version]:
+            folder, name = url.rsplit("/", 1)
+            cpu = _cpu_of(entry, name, None, want)
+            if cpu is None:
+                continue
+            vals = {"index": folder + "/", "version": version, "cpu": _src_cpu(entry, cpu) or ""}
+            if spec.get("files") and not re.search(_fill(spec["files"], regex=True, **vals), name):
+                continue
+            size, md5, sf_folder = meta[url]
+            a = _asset(entry, spec, url, cpu, vals, names[sf_folder])
+            if a:
+                a.size = size
+                if not a.checksums:
+                    a.digest = "md5:" + md5 if md5 else ""
+                a.sig = md5 or a.sig
+                assets.append(a)
+        return _newest_each(assets)
+    return _releases(found, assets_of, spec, channel, want)
+
+
+# --------------------------------------------------------------------------
 # gentoo: each CPU type's latest-iso.txt names its newest images ("<build>/<file> <size>"); each
 #   image has a clearsigned <file>.sha256 beside it. CPU types are built in different weeks, so
 #   an Asset's own version says which build it's from; the Release's version is the newest.
@@ -591,7 +669,7 @@ def fetch_gentoo(eid, entry, channel, spec, want):
 
 FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora,
             "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec,
-            "gentoo": fetch_gentoo, "redirect": fetch_redirect}
+            "sourceforge": fetch_sourceforge, "gentoo": fetch_gentoo, "redirect": fetch_redirect}
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
@@ -602,6 +680,7 @@ SPEC_KEYS = {
     "alpine": ({"index"}, set()),
     "tails": ({"feed"}, set()),
     "libreelec": ({"feed"}, set()),
+    "sourceforge": ({"project", "path", "match"}, {"checksums", "signature", "signs", "line", "files"}),
     "gentoo": ({"pointer"}, set()),
     "redirect": ({"latest", "version", "checksums"}, {"lines"}),
 }
@@ -635,6 +714,16 @@ def check_spec(where, spec):
             raise _lists.ListError(f"{where}: versions all come from the same kind of place")
         if ("folders" in hows) != ("folders" in spec):
             raise _lists.ListError(f"{where}: folders goes with versions from folders (and only with them)")
+        for t in spec.get("folders", []):
+            if not isinstance(t, str) or not t.startswith(("{index}", "https://")):
+                raise _lists.ListError(f"{where}: folders start with {{index}} or https://")
+    if spec["source"] == "sourceforge":
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", spec["project"]) or not spec["path"].startswith("/"):
+            raise _lists.ListError(f"{where}: project is a SourceForge project name, path starts with /")
+        _lists._check_regex(f"{where}: match", spec["match"])
+        if re.compile(spec["match"]).groups < 1:
+            raise _lists.ListError(f"{where}: match needs a (group) for the version")
+    if spec["source"] in ("mirror", "sourceforge"):
         if "line" in spec:
             _lists._check_regex(f"{where}: line", spec["line"])
         if spec.get("signs", "checksums") not in ("checksums", "file", "inline"):
@@ -642,12 +731,12 @@ def check_spec(where, spec):
         if spec.get("signs") == "inline" and spec.get("signature"):
             raise _lists.ListError(f"{where}: a signature file, or signs: inline (a clearsigned checksum file), "
                                    "not both")
-        for t in spec.get("folders", []):
-            if not isinstance(t, str) or not t.startswith(("{index}", "https://")):
-                raise _lists.ListError(f"{where}: folders start with {{index}} or https://")
+        for t in _listed(spec.get("checksums", "")) + _listed(spec.get("signature", "")):
+            if "://" in t:
+                _lists._https(f"{where}: checksums or signature", t)
         sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64", "file": "x.iso"}
         try:
-            for t in spec.get("folders", []) + _listed(spec["checksums"]) + _listed(spec.get("signature", "")):
+            for t in spec.get("folders", []) + _listed(spec.get("checksums", "")) + _listed(spec.get("signature", "")):
                 _fill(t, **sample)
             if "files" in spec:
                 _check_files_regex(where, _fill(spec["files"], regex=True, **sample))

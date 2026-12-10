@@ -33,10 +33,21 @@ class BadSignature(RuntimeError):
 
 
 def parse_checksums(text):
-    """{file name: "<algo>:<hex>"} from a checksum file's text (GNU or BSD style)."""
+    """{file name: "<algo>:<hex>"} from a checksum file's text (GNU or BSD style). A file listed
+    with several hashes keeps the strongest. Sections headed "### SHA256SUMS:" (GParted,
+    Clonezilla) say which hash follows; a section of one not known here (B2SUMS: BLAKE2, as long
+    as SHA-512) is skipped."""
     out = {}
+    rank = ["md5", "sha1", "sha256", "sha512"]
+    section = None
     for line in text.splitlines():
         line = line.strip()
+        head = re.match(r"^#+\s*(MD5|SHA1|SHA224|SHA256|SHA384|SHA512|B2|BLAKE2B?|BLAKE3)SUMS:?$", line)
+        if head:
+            section = head.group(1).lower()
+            continue
+        if section is not None and section not in rank:
+            continue
         m = re.match(r"^(MD5|SHA1|SHA256|SHA512)\s*\((.+)\)\s*=\s*([0-9a-fA-F]+)$", line)
         if m:
             algo, name, hexd = m.group(1).lower(), m.group(2), m.group(3).lower()
@@ -48,7 +59,11 @@ def parse_checksums(text):
             algo = ALGOS[len(hexd)]
         if {"md5": 32, "sha1": 40, "sha256": 64, "sha512": 128}[algo] != len(hexd):
             continue
+        if section is not None and section != algo:
+            continue
         name = name.lstrip("./") if name.startswith("./") else name
+        if name in out and rank.index(out[name].split(":")[0]) > rank.index(algo):
+            continue
         out[name] = f"{algo}:{hexd}"
     return out
 

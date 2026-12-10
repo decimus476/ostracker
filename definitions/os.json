@@ -1769,6 +1769,179 @@
         }
       },
       "why": "Weekly builds; latest-iso.txt per CPU type names the newest, and each image has a .sha256 clearsigned by the Automated Weekly Release Key (signing subkey 534E4209AB49EEE1C19D96162C44695DB9F6043D). Key from https://qa-reports.gentoo.org/output/service-keys.gpg, fingerprint as on https://www.gentoo.org/downloads/signatures/."
+    },
+    "mxlinux": {
+      "name": "MX Linux",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://mxlinux.org/",
+      "keys": {
+        "file": "mxlinux.asc",
+        "fingerprints": [
+          "F62EDEAA3AE70A9C99DAC4189B68A1E8B9B6375C",
+          "F27753A18E92E3937E6335E770938C780679EE98",
+          "4EB6BDCFC6CA16AE8C3471C2409C71B3BCFDED0A"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x64"
+      },
+      "editions": [
+        {
+          "id": "xfce",
+          "name": "Xfce",
+          "kind": "live",
+          "match": "^MX-[\\d.]+_Xfce_x64\\.iso$",
+          "main": true
+        },
+        {
+          "id": "xfce-ahs",
+          "name": "Xfce AHS (newer hardware)",
+          "kind": "live",
+          "match": "^MX-[\\d.]+_Xfce_ahs_x64\\.iso$"
+        },
+        {
+          "id": "kde",
+          "name": "KDE",
+          "kind": "live",
+          "match": "^MX-[\\d.]+_KDE_x64\\.iso$"
+        },
+        {
+          "id": "fluxbox",
+          "name": "Fluxbox",
+          "kind": "live",
+          "match": "^MX-[\\d.]+_fluxbox_x64\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "sourceforge",
+          "project": "mx-linux",
+          "path": "/Final/",
+          "match": "^\\w+/MX-([\\d.]+)_",
+          "checksums": "{file}.sha256.asc",
+          "signs": "inline"
+        }
+      },
+      "why": "Each image has a clearsigned .sha256.asc. Three developers sign different editions; their fingerprints are on https://mxlinux.org/wiki/system/signed-iso-files/, which says to get the keys from keys.openpgp.org (where these came from)."
+    },
+    "systemrescue": {
+      "name": "SystemRescue",
+      "kind": "linux",
+      "section": "tools",
+      "home": "https://www.system-rescue.org/",
+      "keys": {
+        "file": "systemrescue.asc",
+        "fingerprints": [
+          "0FF11AF081E98345594812037091115F8320B897"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "iso",
+          "name": "ISO",
+          "kind": "live",
+          "match": "^systemrescue-[\\d.]+-amd64\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "sourceforge",
+          "project": "systemrescuecd",
+          "path": "/sysresccd-x86/",
+          "match": "^([\\d.]+)/",
+          "checksums": "{file}.sha256",
+          "signature": "{file}.asc",
+          "signs": "file"
+        }
+      },
+      "why": "The download page links the SourceForge files. Each image is signed (.asc) by the signing subkey 62989046EB5C7E985ECDF5DD3B0FEA9BE13CA3C9 of the key at https://www.system-rescue.org/security/signing-keys/gnupg-pubkey-fdupoux-20210704-v001.pem (the site gives the key file, no fingerprint to compare)."
+    },
+    "gparted": {
+      "name": "GParted Live",
+      "kind": "linux",
+      "section": "tools",
+      "home": "https://gparted.org/livecd.php",
+      "keys": {
+        "file": "gparted.asc",
+        "fingerprints": [
+          "EB1DD5BF6F88820BBCF5356C8E94C9CD163E3FB0"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "iso",
+          "name": "ISO",
+          "kind": "live",
+          "match": "^gparted-live-[\\d.]+-\\d+-amd64\\.iso$",
+          "main": true
+        },
+        {
+          "id": "zip",
+          "name": "Zip (for USB sticks)",
+          "kind": "live",
+          "match": "^gparted-live-[\\d.]+-\\d+-amd64\\.zip$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "sourceforge",
+          "project": "gparted",
+          "path": "/gparted-live-stable/",
+          "match": "^([\\d.]+-\\d+)/",
+          "checksums": "https://gparted.org/gparted-live/stable/CHECKSUMS.TXT",
+          "signature": "https://gparted.org/gparted-live/stable/CHECKSUMS.TXT.gpg"
+        }
+      },
+      "why": "Images on SourceForge; the signed CHECKSUMS.TXT on gparted.org covers the current release only. Key from keys.openpgp.org, as https://gparted.org/gpg-verify.php says, fingerprint as given there."
+    },
+    "clonezilla": {
+      "name": "Clonezilla Live",
+      "kind": "linux",
+      "section": "tools",
+      "home": "https://clonezilla.org/",
+      "keys": {
+        "file": "clonezilla.asc",
+        "fingerprints": [
+          "54C0821A48715DAFD61BFCAF667857D045599AFD"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "iso",
+          "name": "ISO",
+          "kind": "live",
+          "match": "^clonezilla-live-[\\d.]+-\\d+-amd64\\.iso$",
+          "main": true
+        },
+        {
+          "id": "zip",
+          "name": "Zip (for USB sticks)",
+          "kind": "live",
+          "match": "^clonezilla-live-[\\d.]+-\\d+-amd64\\.zip$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "sourceforge",
+          "project": "clonezilla",
+          "path": "/clonezilla_live_stable/",
+          "match": "^(\\d[\\d.]*-\\d+)/",
+          "checksums": "https://clonezilla.org/downloads/stable/data/CHECKSUMS.TXT",
+          "signature": "https://clonezilla.org/downloads/stable/data/CHECKSUMS.TXT.gpg"
+        }
+      },
+      "why": "Images on SourceForge (Debian-based stable); the CHECKSUMS.TXT on clonezilla.org (current release only) is signed by the DRBL project key, fingerprint as on https://clonezilla.org/downloads.php. Key from https://drbl.org/GPG-KEY-DRBL."
     }
   }
 }

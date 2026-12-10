@@ -92,6 +92,16 @@ class Checksums(unittest.TestCase):
         self.assertEqual(T.parse_checksums(f"SHA256 (FreeBSD-15.1-RELEASE-amd64-disc1.iso) = {self.H}"),
                          {"FreeBSD-15.1-RELEASE-amd64-disc1.iso": "sha256:" + self.H})
 
+    def test_sections_and_the_strongest_hash(self):
+        # GParted's and Clonezilla's CHECKSUMS.TXT: every hash of each file, in sections; B2SUMS
+        # are as long as SHA-512 ones and must not be read as them
+        md5, sha512, b2 = "1" * 32, "2" * 128, "3" * 128
+        text = (f"### MD5SUMS:\n{md5}  g.iso\n\n### SHA256SUMS:\n{self.H}  g.iso\n\n"
+                f"### SHA512SUMS:\n{sha512}  g.iso\n\n### B2SUMS:\n{b2}  g.iso\n{b2}  only-b2.iso\n")
+        self.assertEqual(T.parse_checksums(text), {"g.iso": "sha512:" + sha512})
+        # Without sections, the strongest whatever the order; a comment is just a comment
+        self.assertEqual(T.parse_checksums(f"# checksums\n{self.H}  a.iso\n{md5}  a.iso\n"), {"a.iso": "sha256:" + self.H})
+
     def test_inside_a_clearsigned_message(self):
         text = ("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n"
                 f"# Fedora-Workstation-Live-45.iso: 2400000000 bytes\nSHA256 (Fedora-Workstation-Live-45.iso) = {self.H}\n"
