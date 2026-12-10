@@ -196,17 +196,25 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 
 ### 0.1.0: Linux and BSD on the command line
 
-- [ ] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
+- [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
 - [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-- [ ] Folders: the layout above, folders of their own per kind
-- [ ] Archiving into `_archive/<version>/` folders (the copied code archives as `_archive/<version>__<file>`)
+      (done: format, validation, pinned keys checked on load; Debian, Arch Linux, Fedora,
+      FreeBSD in; still to add: the rest of the approved list, `scripts/format_list.py`)
+- [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
+      `settings.json` `folders`; still to do: a command to set a kind's own folder)
+- [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
 - [ ] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
-      Alpine...), and the ones specific distros need
-- [ ] Sorting files: edition, CPU type, kind of image
+      Alpine...), and the ones specific distros need (done: `mirror`, `archlinux`, `fedora`;
+      still to do: Debian's weekly builds and FreeBSD's testing and snapshot builds, and
+      whatever the rest of the list needs)
+- [x] Sorting files: edition, CPU type, kind of image
 - [ ] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
-- [ ] Channels, release lines, keep counts, rolling frequency, EOL from endoflife.date
-- [ ] `settings.json` and the subcommands
+      (done: checksum files, sqv and gpg, tested with real Debian signatures; still to do:
+      Fedora's signed CHECKSUM files, `signify` for OpenBSD, `openssl`)
+- [x] Channels, release lines, keep counts, rolling frequency, EOL from endoflife.date
+- [x] `settings.json` and the subcommands (folder, cpu, list, follow, unfollow, keep,
+      frequency, explain, update)
 - [ ] `verify`, `trim`, `delete` on the new layout
 - [ ] List health script and weekly workflow
 - [ ] Runs from source (`python3 ostracker.py`) and with the Nix flake

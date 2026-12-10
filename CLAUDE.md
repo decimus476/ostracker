@@ -9,9 +9,9 @@ phones. See `README.md` for the user-facing description.
 checks, Windows / macOS / Mobile, Docker, the app's design) and the work per version. Read it before
 starting work, tick items off there as they land, and update it when a decision changes.
 
-**Status:** 0.1.0 (Linux and BSD on the command line) is being built. So far the repository holds
-the plan and the general-purpose code copied from Emu Tracker; there is no list, fetcher or
-command line yet.
+**Status:** 0.1.0 (Linux and BSD on the command line) is being built. The command line, the
+fetchers, checksum and signature checks and the update itself work; the list holds Debian, Arch
+Linux, Fedora and FreeBSD so far. The roadmap's 0.1 section says what's left.
 
 ## Relation to Emu Tracker
 
@@ -25,21 +25,26 @@ maintainer (a fix there is a separate job in that repository).
 
 | Path | What it is |
 |---|---|
+| `ostracker.py` | Launch file: puts `src/` on the path and starts `ostracker.cli.main`. |
 | `src/ostracker/__init__.py` | `__version__`, the one place the version is set. |
 | `src/ostracker/tracker.py` | **The index** of the backend: every name the modules define, reachable as `T.<name>` and always live (reading `T.x` reads the owning module's `x`; setting it, or `mock.patch.object(T, "x")`, sets it there). Owners are found automatically when it loads; two modules defining the same name is an error. Standard library modules are not reachable through it: patch them on the module that uses them (`sys.modules["ostracker.download"].time`). Its docstring lists the modules. |
-| `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest`, `delete`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
-| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. |
-| `definitions/` | The list (`os.json`, to come) and signing keys (`keys/<entry>.asc`). |
+| `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `process` (`plan` and `run`: one entry's update), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
+| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror. `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
+| `definitions/` | The list (`os.json`) and signing keys (`keys/<file>.asc`, named by the entry's `keys.file`). A key file must hold exactly the fingerprints the entry pins (checked when the list loads). |
 | `docs/` | `roadmap.md`, `copied-from-emutracker.md`. |
 
 ## Running and testing
 
-- Tests: `python3 -m unittest discover -s tests` (a second or two, offline). Run them before
-  reporting a change, and add a test with a fix where one fits.
-- Python 3.10 is the oldest supported version. Check syntax with
-  `python3 -c "import ast,glob; [ast.parse(open(f).read(), f, feature_version=(3, 10)) for f in glob.glob('src/ostracker/*.py')]"`,
-  and where podman is available run the tests on 3.10:
-  `podman run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro,Z" -w /src docker.io/library/python:3.10-slim python -m unittest discover -s tests`
+- Tests: `python3 -m unittest discover -s tests` (a few seconds, offline). Run them before
+  reporting a change, and add a test with a fix where one fits. The signature tests need `gpg`
+  (and use `sqv` when installed); without them they are skipped.
+- Online check, not part of the normal run: `OSTRACKER_ONLINE=1 python3 -m unittest discover -s tests`
+  checks Debian's real SHA256SUMS signature with the key file in the list.
+- Python 3.10 is the oldest supported version. Run the tests on it too:
+  `PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.10 python -m unittest discover -s tests`
+  (or with podman: `podman run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro,Z" -w /src docker.io/library/python:3.10-slim python -m unittest discover -s tests`).
+- Try a command against the real servers: `explain` downloads nothing.
+  `XDG_CONFIG_HOME=/tmp/x/cfg XDG_CACHE_HOME=/tmp/x/cache python3 ostracker.py explain debian --all`
 - A development run must use throwaway folders, so the real settings aren't touched:
   `XDG_CONFIG_HOME=/tmp/x/cfg XDG_CACHE_HOME=/tmp/x/cache python3 ...`
 
@@ -60,6 +65,31 @@ maintainer (a fix there is a separate job in that repository).
   when editing nearby.)
 - Names: the command, package, settings folders and image are `ostracker`; the display name is
   "OS Tracker".
+
+## Design notes worth knowing
+
+- **An update** (`process.plan`, then `process.run`): the fetchers return `Release`s (one per
+  release line and channel, newest first) with `Asset`s that already carry their edition, CPU
+  type, checksum file and signature. `run` checks the signature of the checksum file **before**
+  downloading anything, then downloads into `<line>/.ostracker-tmp`, compares the checksum,
+  checks a per-file signature if there is one, and moves the file into place. No published
+  checksum = no download.
+- **Folders:** `<main folder>/<kind>/<entry>/<line>/`, older versions in
+  `<line>/_archive/<version>/` with that version's checksum files and its own `checksums.sha256`.
+  Checksum files are saved beside the images; two folders' files with the same name get the
+  folder as a prefix (`sidecar_names`: `iso-cd_SHA256SUMS`). They are archived with the version
+  they belong to, before a new one replaces them.
+- **Release lines:** `eol.line_filter` keeps lines that are still supported (the list's own
+  `eol` dates win over endoflife.date); for lines nothing is known about, only the newest. A line
+  that reaches end of life is moved to its `_archive` (`process._retire_line`).
+- **Keep counts** are per `entry/line` (`settings.json` `keep`); none set = keep every old version,
+  with a reminder in the run's summary. **Rolling** lines download at most at the entry's
+  `frequency` (default monthly).
+- **Signatures** (`checks.verify_signature`): sqv first, then gpg in a throwaway home folder that
+  also checks the signing key is pinned. Only the entry's own key file is used, never keys from
+  elsewhere. Without either program: "not checked: ..." (noted, not failed). sqv's calling form is
+  read from its `--help` (Debian 12's sqv 1.1 takes `SIG FILE`, newer ones `--signature-file SIG FILE`).
+  On Debian, signify's command is `signify-openbsd`.
 
 ## Working with the maintainer
 

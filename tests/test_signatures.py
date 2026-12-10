@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 The OS Tracker authors
+"""Signature checks with the real programs: sqv and gpg. A throwaway key is made with gpg for
+each run; a test is skipped when the program it needs isn't installed.
+
+One test checks Debian's real SHA256SUMS against the key file in the list; it goes online, so
+it only runs when asked:  OSTRACKER_ONLINE=1 python3 -m unittest discover -s tests
+
+Run from the project folder:  python3 -m unittest discover -s tests
+"""
+import _isolate  # noqa: F401  (first: throwaway settings folders)
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from ostracker import tracker as T  # noqa: E402
+
+PROGRAMS = sys.modules["ostracker.programs"]
+GPG = shutil.which("gpg")
+
+
+def gpg(home, *args, data=None):
+    return subprocess.run([GPG, "--batch", "--no-tty", "--homedir", str(home), *args],
+                          input=data, capture_output=True, check=True)
+
+
+def only(name):
+    """find_program as if `name` were the only signature checker installed."""
+    real = PROGRAMS.find_program
+    return mock.patch.object(PROGRAMS, "find_program",
+                             lambda n: real(n) if n == name else None)
+
+
+@unittest.skipUnless(GPG, "gpg isn't installed (it makes the test keys)")
+class Signatures(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.tmp = Path(cls._tmp.name)
+        cls.keys = cls.tmp / "keys"
+        cls.keys.mkdir()
+        cls.fp = {}
+        for who in ("project", "stranger"):
+            home = cls.tmp / f"gnupg-{who}"
+            home.mkdir(mode=0o700)
+            gpg(home, "--passphrase", "", "--quick-gen-key", f"{who} <{who}@example.invalid>",
+                "ed25519", "sign", "never")
+            out = gpg(home, "--with-colons", "--list-keys").stdout.decode()
+            cls.fp[who] = next(l.split(":")[9] for l in out.splitlines() if l.startswith("fpr:"))
+            (cls.keys / f"{who}.asc").write_bytes(gpg(home, "--armor", "--export").stdout)
+            setattr(cls, f"home_{who}", home)
+        cls.data = cls.tmp / "SHA256SUMS"
+        cls.data.write_text("ab" * 32 + "  test.iso\n")
+        cls.sig = cls.tmp / "SHA256SUMS.sign"
+        cls.sig.write_bytes(gpg(cls.home_project, "--detach-sign", data=cls.data.read_bytes()).stdout)
+        cls.forged = cls.tmp / "forged.sign"
+        cls.forged.write_bytes(gpg(cls.home_stranger, "--detach-sign", data=cls.data.read_bytes()).stdout)
+        cls.changed = cls.tmp / "changed"
+        cls.changed.write_text("cd" * 32 + "  test.iso\n")
+
+    @classmethod
+    def tearDownClass(cls):
+        subprocess.run(["gpgconf", "--homedir", str(cls.home_project), "--kill", "all"], capture_output=True)
+        subprocess.run(["gpgconf", "--homedir", str(cls.home_stranger), "--kill", "all"], capture_output=True)
+        cls._tmp.cleanup()
+
+    def entry(self, who="project"):
+        return {"name": "Test", "keys": {"file": f"{who}.asc", "fingerprints": [self.fp[who]]}}
+
+    def check(self, data, sig, who="project"):
+        return T.verify_signature(data, sig, self.entry(who), keys_dir=self.keys)
+
+    def test_key_file_fingerprint(self):
+        # keys.py reads the same fingerprint gpg gives
+        self.assertEqual(T.fingerprints((self.keys / "project.asc").read_text()), [self.fp["project"]])
+
+    def each_checker(self):
+        for name in ("sqv", "gpg"):
+            if not shutil.which(name):
+                continue
+            with self.subTest(checker=name), only(name):
+                yield name
+
+    def test_good_signature(self):
+        for _ in self.each_checker():
+            self.assertEqual(self.check(self.data, self.sig), "ok")
+
+    def test_changed_file(self):
+        for _ in self.each_checker():
+            with self.assertRaises(T.BadSignature):
+                self.check(self.changed, self.sig)
+
+    def test_signed_by_someone_else(self):
+        for _ in self.each_checker():
+            with self.assertRaises(T.BadSignature):
+                self.check(self.data, self.forged)
+
+    def test_signature_is_not_a_signature(self):
+        junk = self.tmp / "junk.sign"
+        junk.write_bytes(b"not a signature")
+        for _ in self.each_checker():
+            with self.assertRaises(T.BadSignature):
+                self.check(self.data, junk)
+
+    def test_gpg_wants_a_pinned_key(self):
+        # A key file holding a key the entry doesn't pin is caught when the list loads; gpg
+        # checks the pin again anyway.
+        entry = {"name": "Test", "keys": {"file": "project.asc", "fingerprints": [self.fp["stranger"]]}}
+        with only("gpg"), self.assertRaises(T.BadSignature):
+            T.verify_signature(self.data, self.sig, entry, keys_dir=self.keys)
+
+    def test_no_checker_installed(self):
+        with only("nothing"):
+            self.assertTrue(self.check(self.data, self.sig).startswith("not checked"))
+
+    def test_no_key_file(self):
+        self.assertTrue(T.verify_signature(self.data, self.sig, {"name": "Test"}).startswith("not checked"))
+
+
+@unittest.skipUnless(os.environ.get("OSTRACKER_ONLINE"), "goes online: set OSTRACKER_ONLINE=1")
+class DebianOnline(unittest.TestCase):
+    """Debian's real SHA256SUMS and its signature, checked with the key file in the list."""
+    URL = "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/"
+
+    def test_real_signature(self):
+        entries, _ = T.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("SHA256SUMS", "SHA256SUMS.sign"):
+                with urllib.request.urlopen(self.URL + name, timeout=30) as r:
+                    (Path(tmp) / name).write_bytes(r.read())
+            checkers = [n for n in ("sqv", "gpg") if shutil.which(n)]
+            if not checkers:
+                self.skipTest("neither sqv nor gpg is installed")
+            for name in checkers:
+                with self.subTest(checker=name), only(name):
+                    self.assertEqual(T.verify_signature(Path(tmp) / "SHA256SUMS", Path(tmp) / "SHA256SUMS.sign",
+                                                        entries["debian"]), "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

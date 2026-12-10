@@ -13,16 +13,16 @@ same change there or open an issue in that repository.
 |---|---|---|
 | `common.py` | `common.py` | Names and user agent; `ALL_OSES` removed. |
 | `logs.py` | `logs.py` | `ostracker.log`; the rename of pre-1.7.0 log names removed. |
-| `model.py` | `model.py` | `Asset` has `edition`, `cpu`, `kind` instead of `os` and `extra`. |
+| `model.py` | `model.py` | `Asset` has `edition`, `cpu`, `kind`, `checksums`, `signature`, `signs`, `folder` instead of `os` and `extra`; `Release` has `line` and `channel`. |
 | `net.py` | `net.py` | Names; only SourceForge needs the plain user agent; the pj64-emu.com referer removed. |
 | `programs.py` | `unpack.py` (`child_env`) | New module: `child_env` plus `find_program`. Unpacking and 7-Zip not copied. |
 | `appdata.py` | `appdata.py` | Names; the pre-1.7.0 folder migration removed; `gui.json` lookups became `settings.json` (`settings_value`, `settings_folder`). |
 | `tokens.py` | `tokens.py` | Names, `OSTRACKER_GITHUB_TOKEN`; asking for a token at the keyboard (`ask_for_github_token`) not copied: it depended on `selection.py`. |
 | `lock.py` | `lock.py` | `.ostracker.lock` and messages. |
-| `files.py` | `files.py` | No unpacking space; the keep count is passed in (`None` = keep all) instead of a global setting; `trim_archives` and `show_usage` not copied (they need the folder layout). |
+| `files.py` | `files.py` | No unpacking space; archiving goes into `_archive/<version>/` folders (`archive_file`, `archived_versions`) instead of `_archive/<version>__<file>`, so `prune_archive` keeps whole versions; the keep count is passed in (`None` = keep all); `trim_archives` and `show_usage` not copied yet. |
 | `download.py` | `download.py` | Archive tests (`test_archive`, 7-Zip, py7zr) removed; the progress example and messages. |
-| `manifest.py` | `manifest.py` | Channels are stable / testing / rolling; old manifest formats and Emu Tracker's OS folder layouts removed. |
-| `delete.py` | `delete.py` | The new channels; unpacked folders removed. |
+| `manifest.py` | `manifest.py` | Keyed by release line (`"13"`, `"rolling"`) instead of channel; old manifest formats and Emu Tracker's OS folder layouts removed. |
+| `delete.py` | `delete.py` | Lists files by release line and walks the `_archive/<version>/` folders; unpacked folders removed. |
 | `tracker.py` | `tracker.py` | Same idea (a live index of every module's names), but the list of owners is built automatically when it loads, and the standard library isn't reachable through it. |
 
 ## Tests (`tests/`)
@@ -32,13 +32,15 @@ same change there or open an issue in that repository.
 | `_isolate.py` | `_isolate.py` |
 | `test_download.py` | `test_download.py` (assets built the new way; `time.sleep` patched on the download module) |
 | `test_data_location.py` | `test_data_location.py` (`settings.json` instead of `gui.json`; the 1.7.0 rename tests dropped) |
-| `test_files.py` | parts of `test_files.py`: write_safely, manifests, the GitHub token, the lock, deleting files (Debian-shaped folders). New: the index, the keep count. |
+| `test_files.py` | parts of `test_files.py`: write_safely, manifests, the GitHub token, the lock, deleting files (Debian-shaped folders, version folders). New: the index, the keep count. |
 
 ## Not copied yet
 
-- **To be written new for OS Tracker in 0.1.0:** the list (`lists.py`), folders, sorting files
-  (`classify.py`), fetchers (`sources.py`), `process.py`, `verify.py`, `health.py`, the command
-  line, `scripts/list_health.py`, `scripts/format_list.py`. Emu Tracker's versions are built
-  around emulators; the ideas carry over, the code mostly doesn't.
+- **Written new for OS Tracker** (Emu Tracker's versions are built around emulators; the ideas
+  carried over, the code didn't): `lists.py`, `keys.py`, `sorting.py`, `sources.py`, `eol.py`,
+  `checks.py`, `settings.py`, `folders.py`, `process.py`, `cli.py`, and the tests
+  `test_update.py`, `test_lists.py`, `test_signatures.py`.
+- **Still to write for 0.1.0:** `verify`, `trim`, the list health check and
+  `scripts/list_health.py`, `scripts/format_list.py`.
 - **Copied at 0.3.0:** the desktop app (`app/`), packaging, the release script and the CI
   workflow, from whatever Emu Tracker's version is then.
