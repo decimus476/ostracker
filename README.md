@@ -58,8 +58,10 @@ See [docs/roadmap.md](docs/roadmap.md) for the plan.
   that file's signature is checked against the project's signing key, which is stored in this
   repository with its fingerprint (never fetched from a key server while running). An image that
   fails its check is not kept.
-- **Keeps old versions.** When a new version comes out, the one before moves to an `_archive`
-  folder, limited to the last *N* versions of each release line if you like.
+- **Keeps old versions, if you like.** When a new version comes out, the one before moves to an
+  `_archive` folder, and each release line keeps as many old versions as you choose. A new
+  setup keeps none (only the newest version of each line); a line that reaches its end of life
+  keeps its last release.
 - **Rolling builds, at your pace.** A rolling system (Arch, Tumbleweed, Debian testing,
   snapshots) makes new images all the time; OS Tracker downloads a new one every build, weekly,
   monthly (the default) or quarterly.
@@ -215,7 +217,9 @@ From source, write `python3 ostracker.py` where these examples say `ostracker`.
 | `unfollow ID` | Stop following a system. Its files stay. |
 | `explain [ID ...] [--all]` | What an update would download, and why. `--all`: every channel and edition the system has, followed or not. |
 | `update [ID ...]` | Download what's new for the systems you follow (or only those named). `--dry-run` only says what it would do. |
-| `keep ID/LINE N` | How many old versions a release line keeps (`ostracker keep debian/13 3`; `all` keeps every one). Without a keep count, every old version is kept. |
+| `keep [ID/LINE N]` | How many old versions a release line keeps (`ostracker keep debian/13 3`; `all` keeps every one; `default` goes back to the default). Without arguments: the keep settings. |
+| `keep default N` | How many old versions a line without a count of its own keeps: `0` (keep none, a new setup's choice), a number, or `all`. A setup from before 0.3.0 keeps `all` until you change it. |
+| `keep ended yes\|no` | Whether a release line past its end of life keeps its last files (`yes`, the default) or follows the keep count like any other line (with `0`, its files are deleted). |
 | `frequency ID WHEN` | How often a new rolling build is downloaded: `every`, `weekly`, `monthly` (the default) or `quarterly`. |
 | `verify [ID ...]` | Re-check every downloaded file against the checksum recorded when it was downloaded. |
 | `trim [ID ...]` | Apply the keep counts to the old versions now (`--dry-run` to see first). |

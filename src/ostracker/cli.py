@@ -7,7 +7,9 @@
     list                               the list, with what you follow
     follow ID [--edition E ...] [--channel C ...] [--line L ...]
     unfollow ID
-    keep ID/LINE N|all                 how many old versions a release line keeps
+    keep [ID/LINE N|all|default]       how many old versions a release line keeps (none: show them)
+    keep default N|all                 ... a line without a count of its own
+    keep ended yes|no                  a line past its end of life keeps its last files
     frequency ID every|weekly|monthly|quarterly     how often a rolling build is downloaded
     explain [ID ...]                   what an update would download, without downloading
     update [ID ...] [--dry-run]        download what's new for followed entries
@@ -163,15 +165,49 @@ def cmd_unfollow(args, settings):
     return 0
 
 
+def _versions(n):
+    return "every old version" if n is None else "no old versions" if n == 0 else f"the last {n} old version(s)"
+
+
 def cmd_keep(args, settings):
+    if args.line is None:
+        print(f"A release line without a count of its own keeps {_versions(settings.get('keep_default'))}"
+              "  (ostracker keep default N|all)")
+        print("A line past its end of life keeps its last files: "
+              + ("yes" if settings.get("keep_ended", True) else "no, the keep count applies")
+              + "  (ostracker keep ended yes|no)")
+        for line, n in sorted(settings["keep"].items()):
+            print(f"  {line}: {_versions(n)}")
+        return 0
+    if args.count is None:
+        sys.exit("Give a count too, e.g.  ostracker keep debian/13 3")
+    if args.line == "ended":
+        if args.count not in ("yes", "no"):
+            sys.exit("ostracker keep ended yes|no")
+        settings["keep_ended"] = args.count == "yes"
+        _settings.save_settings(settings)
+        print("A release line past its end of life " + ("keeps its last files." if args.count == "yes"
+              else "follows the keep count like any other (0: its files are deleted)."))
+        return 0
+    if args.line == "default":
+        if args.count != "all" and not args.count.isdigit():
+            sys.exit("The count is a number (0 = keep no old versions), or all.")
+        settings["keep_default"] = None if args.count == "all" else int(args.count)
+        _settings.save_settings(settings)
+        print(f"A release line without a count of its own keeps {_versions(settings['keep_default'])}. "
+              "(Applied on the next update.)")
+        return 0
     if "/" not in args.line:
         sys.exit("Give the entry and its release line, e.g.  ostracker keep debian/13 3")
-    if args.count == "all":
+    if args.count == "default":
         settings["keep"].pop(args.line, None)
+        what = f"what lines without a count of their own keep: {_versions(settings.get('keep_default'))}"
+    elif args.count == "all":
+        settings["keep"][args.line] = None
         what = "every old version"
     else:
         if not args.count.isdigit():
-            sys.exit("The count is a number (0 = keep no old versions), or all.")
+            sys.exit("The count is a number (0 = keep no old versions), all, or default.")
         settings["keep"][args.line] = int(args.count)
         what = f"the last {args.count} old version(s)"
     _settings.save_settings(settings)
@@ -420,8 +456,8 @@ def main(argv=None):
     s = sub.add_parser("unfollow", help="stop following an entry (its files stay)")
     s.add_argument("id")
     s = sub.add_parser("keep", help="how many old versions a release line keeps")
-    s.add_argument("line", metavar="ID/LINE")
-    s.add_argument("count", metavar="N|all")
+    s.add_argument("line", metavar="ID/LINE|default|ended", nargs="?")
+    s.add_argument("count", metavar="N|all|default|yes|no", nargs="?")
     s = sub.add_parser("frequency", help="how often a rolling build is downloaded")
     s.add_argument("id")
     s.add_argument("how", choices=list(_settings.FREQUENCIES))

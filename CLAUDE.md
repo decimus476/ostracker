@@ -64,7 +64,10 @@ maintainer (a fix there is a separate job in that repository).
   plain `write_text`.
 - Work that changes the download folders runs inside `with T.COLLECTION_LOCK.hold(root):`, so the
   app, the command line and Docker never work on them at once. Read-only work doesn't take it.
-- Nothing is deleted without a keep count chosen: `prune_archive(arch, keep=None)` keeps everything.
+- Every keep count comes from `settings.keep_count(settings, eid, line, ended)` (update, retiring
+  a line, trim, the "no keep count set" notes). `prune_archive(arch, keep=None)` keeps everything.
+  `keep_default` is 0 only for a fresh install (no settings.json yet); a file without it (from
+  before 0.3.0, or damaged) reads as None = keep all, so an upgrade never deletes anything.
 - Official sources only; no logos anywhere (names only).
 - Source files carry `SPDX-License-Identifier: GPL-3.0-or-later`; the license is GPL-3.0-or-later.
 - **Text style:** plain, friendly **American** English ("color", "license", "favor"), in the
@@ -94,8 +97,10 @@ maintainer (a fix there is a separate job in that repository).
 - **Release lines:** `eol.line_filter` keeps lines that are still supported (the list's own
   `eol` dates win over endoflife.date); for lines nothing is known about, only the newest. A line
   that reaches end of life is moved to its `_archive` (`process._retire_line`).
-- **Keep counts** are per `entry/line` (`settings.json` `keep`); none set = keep every old version,
-  with a reminder in the run's summary. **Rolling** lines download at most at the entry's
+- **Keep counts** are per `entry/line` (`settings.json` `keep`; `null` = every old version), else
+  `keep_default` (None = keep all, with a reminder in the run's summary). A line that has ended
+  (no manifest record left: retired at end of life, or no longer followed) keeps its archive
+  while `keep_ended` is on (the default). **Rolling** lines download at most at the entry's
   `frequency` (default monthly).
 - **Looking after the collection:** `verify` checks every file against the SHA-256 recorded at
   download time (manifest.json for current files, each `_archive/<version>/checksums.sha256` for

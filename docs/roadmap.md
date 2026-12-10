@@ -73,8 +73,11 @@ closed when everything passes). As in Emu Tracker:
   When a line reaches end of life, its current files move to its archive. Lines can be chosen per
   entry.
 - **Old versions: a keep count per release line.** Set separately for each line (Debian 13 keeps
-  3, Debian 12 keeps 1). A line without a count keeps everything, and each run's summary says
-  "Debian 13: no keep count set" until one is set. Nothing is ever deleted without a number chosen.
+  3, Debian 12 keeps 1), else a default for every line. Decided on December 10, 2026 (for the
+  web app's Follow page): a new setup's default is 0, so only the newest version of each line
+  stays; a setup from before 0.3.0 keeps everything until its owner chooses (an upgrade never
+  deletes anything), with "no keep count set" in each run's summary. A line that reaches its
+  end of life keeps its last release (`keep_ended`, on by default).
 - **Rolling download frequency, per entry:** every new build, weekly, monthly (the default) or
   quarterly. Checks still run every time; a new build is only downloaded once that much time has
   passed since the last one.
@@ -170,7 +173,7 @@ Each kind can have a folder of its own (a setting), as in Emu Tracker.
 - An Unraid template goes in the maintainer's `unraid-templates` repository once the image exists.
 - Windows and pfSense (import only) can only be reported as "new version available" there.
 
-## Web app (0.3.0)
+## Web app (0.4.0)
 
 Decided December 10, 2026: a web app first, instead of a desktop app (which may come later; see
 Ideas).
@@ -226,7 +229,7 @@ made for a desktop window. The web app's screens, built on it, were approved on 
 - [x] The first list approved (below; more entries will be added later)
 - [x] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`,
       `scripts/format_list.py` (42 entries in, the approved list complete for 0.1, elementary OS
-      coming with import in 0.5.0)
+      coming with import in 0.6.0)
 - [x] Folders: the layout above, folders of their own per kind (`settings.json` `folders`,
       `ostracker folder --kind <kind> <path>`, moving what's there with `--move`)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
@@ -262,7 +265,13 @@ made for a desktop window. The web app's screens, built on it, were approved on 
 - [x] Template in `unraid-templates` (`templates/ostracker.xml`; for the Apps tab it still has to
       be submitted to Community Applications)
 
-### 0.3.0: web app
+### 0.3.0: keep settings
+
+- [x] For the web app's Follow page: a default keep count (`keep_default`, 0 for a new setup)
+      and `keep_ended` (a line past its end of life keeps its last release), in settings.json
+      and `ostracker keep default|ended`
+
+### 0.4.0: web app (0.3.0 until December 10, 2026, when the keep settings came first)
 
 - [x] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's
       frame: sign-in, settings, the Docker image, the release workflow)
@@ -270,16 +279,16 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       lines and files, following, the download queue, Settings
 - [ ] Image, README, Unraid template in `unraid-templates`
 
-### 0.4.0: macOS
+### 0.5.0: macOS
 
 - [ ] Apple's catalog (full installers), restore images (IPSW), the device list
 
-### 0.5.0: Windows and import
+### 0.6.0: Windows and import
 
 - [ ] Version and checksum tracking from Microsoft's pages, languages, `import`
 - [ ] pfSense CE, if it has a download page; elementary OS (a link to its download page)
 
-### 0.6.0: Mobile
+### 0.7.0: Mobile
 
 - [ ] GrapheneOS, LineageOS, /e/OS, CalyxOS, postmarketOS, Ubuntu Touch, for listed devices
 
@@ -316,7 +325,7 @@ Server, Bazzite, openSUSE Aeon.
 | CachyOS | rolling (monthly ISOs) | sha256 + GPG | check |
 | Pop!_OS | stable | sha256 | check: signature |
 | Zorin OS | stable | sha256 | Core (the default), Lite and Education; not Pro (paid); checksums: the mirrors' SHA256SUMS.txt (matches the help page; unsigned) |
-| elementary OS | stable | none published | import only, like Windows: a link to its download page (0.5.0) |
+| elementary OS | stable | none published | import only, like Windows: a link to its download page (0.6.0) |
 | MX Linux | stable | sha256 + GPG | SourceForge |
 | NixOS | stable, rolling (unstable) | sha256 | no signature |
 | Alpine Linux | stable | sha256 + GPG | latest-releases.yaml |
@@ -362,7 +371,7 @@ Server, Bazzite, openSUSE Aeon.
 | Entry | Checks | Notes |
 |---|---|---|
 | OPNsense | sha256 + OpenSSL signature | |
-| pfSense CE | import only | only if a download page exists (0.5.0) |
+| pfSense CE | import only | only if a download page exists (0.6.0) |
 
 ### Left out on purpose
 

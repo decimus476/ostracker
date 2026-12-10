@@ -6,15 +6,23 @@
      "folders": {"bsd": "/elsewhere/bsd"},       kinds with a folder of their own
      "cpu": ["x86-64"],                          CPU types to download
      "follow": {"debian": {"channels": ["stable"], "editions": ["netinst"], "lines": null}},
-     "keep": {"debian/13": 3},                   keep counts per release line (none = keep all)
+     "keep": {"debian/13": 3, "debian/12": null}, keep counts per release line (null = keep all)
+     "keep_default": 0,                          ... for lines without one (null = keep all)
+     "keep_ended": true,                         a line past its end of life keeps its last files
      "frequency": {"archlinux": "monthly"}}      rolling builds: every / weekly / monthly / quarterly
 
 A fresh install follows nothing. "lines": null follows every supported line, or a list of lines.
+
+Old versions: a fresh install keeps none (keep_default 0: a line's old version is deleted once
+its new one is downloaded). A settings file from before 0.3.0 has no keep_default and keeps
+every old version, as it did, until one is chosen: an upgrade never deletes anything.
 """
 import copy
 import json
 
-DEFAULTS = {"root": None, "folders": {}, "cpu": ["x86-64"], "follow": {}, "keep": {}, "frequency": {}}
+DEFAULTS = {"root": None, "folders": {}, "cpu": ["x86-64"], "follow": {}, "keep": {}, "keep_default": None,
+            "keep_ended": True, "frequency": {}}
+NEW_KEEP_DEFAULT = 0                 # keep_default of a fresh install (see above)
 FREQUENCIES = {"every": 0, "weekly": 7, "monthly": 30, "quarterly": 91}
 DEFAULT_FREQUENCY = "monthly"
 
@@ -28,12 +36,17 @@ def load_settings():
     out = copy.deepcopy(DEFAULTS)
     try:
         data = json.loads(settings_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:                        # a fresh install
+        out["keep_default"] = NEW_KEEP_DEFAULT
+        return out
+    except (OSError, ValueError):                    # damaged: deletes nothing more than before
         return out
     if isinstance(data, dict):
         for key, default in DEFAULTS.items():
             if key in data and (default is None or isinstance(data[key], type(default))):
                 out[key] = data[key]
+        if not _count_ok(out["keep_default"]):
+            out["keep_default"] = None
         for key in set(data) - set(DEFAULTS):        # keys a newer version wrote: kept
             out[key] = data[key]
     return out
@@ -41,6 +54,22 @@ def load_settings():
 
 def save_settings(settings):
     _common.write_safely(settings_path(), json.dumps(settings, indent=2) + "\n")
+
+
+def _count_ok(n):
+    return n is None or (isinstance(n, int) and not isinstance(n, bool) and n >= 0)
+
+
+def keep_count(settings, eid, line, ended=False):
+    """How many old versions a release line keeps (None = every one). The line's own count
+    first; then, for a line that reached its end of life (`ended`: nothing current left, its
+    last files are in its _archive), everything while keep_ended is on; then keep_default."""
+    key = f"{eid}/{line}"
+    if key in settings["keep"]:              # its own count (null: every old version)
+        return settings["keep"][key]
+    if ended and settings.get("keep_ended", True):
+        return None
+    return settings.get("keep_default")
 
 
 def frequency_days(settings, eid):

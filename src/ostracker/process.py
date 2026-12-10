@@ -194,7 +194,7 @@ def run(p, settings, root, progress_cls=None, dry_run=False, today=None):
         for release, wanted in p.releases:
             outcomes.append(_run_release(p, settings, release, wanted, progress_cls, dry_run, today))
         for line in p.ended:
-            outcomes.append(_retire_line(p, line, dry_run))
+            outcomes.append(_retire_line(p, settings, line, dry_run))
         if not dry_run and (any(o.downloaded or o.archived for o in outcomes) or p.releases):
             for release, _ in p.releases:
                 st = _manifest.channel_state(p.manifest, release.line)
@@ -325,20 +325,21 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
     return out
 
 
-def _apply_keep(p, settings, line, out):
-    keep = settings["keep"].get(f"{p.eid}/{line}")
+def _apply_keep(p, settings, line, out, ended=False):
+    keep = _settings.keep_count(settings, p.eid, line, ended)
     arch = p.folder / line / _files.ARCHIVE
     if keep is None:
-        if _files.archived_versions(arch):
+        if _files.archived_versions(arch) and not ended:
             out.note = (out.note + "; " if out.note else "") + "no keep count set (keeping every old version)"
         return
     gone = _files.prune_archive(arch, keep)
     if gone:
         out.note = ((out.note + "; " if out.note else "")
-                    + f"removed old version(s) {', '.join(v for v, _ in gone)} (keeping the last {keep})")
+                    + f"removed old version(s) {', '.join(v for v, _ in gone)} "
+                    + (f"(keeping the last {keep})" if keep else "(keeping no old versions)"))
 
 
-def _retire_line(p, line, dry_run):
+def _retire_line(p, settings, line, dry_run):
     """A release line that reached end of life: its current files go to its archive."""
     state = _manifest.channel_state(p.manifest, line)
     out = Outcome(p.eid, line, state.get("version", ""), note="end of life: moved to the archive")
@@ -352,6 +353,8 @@ def _retire_line(p, line, dry_run):
         if _files.archive_file(p.folder / line / name, version):
             out.archived.append(f"{line}/{name}")
     del p.manifest[line]
+    # its last files are kept (keep_ended), unless the line has a keep count that says otherwise
+    _apply_keep(p, settings, line, out, ended=True)
     return out
 
 

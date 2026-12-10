@@ -307,6 +307,56 @@ class Update(unittest.TestCase):
         self.assertTrue((line12 / "_archive" / "12.15.0" / "debian-12.15.0-amd64-netinst.iso").is_file())
         self.assertNotIn("12", T.load_manifest(self.folder))
 
+    def ended_line(self):
+        line12 = self.folder / "12"
+        line12.mkdir(parents=True)
+        (line12 / "debian-12.15.0-amd64-netinst.iso").write_bytes(b"twelve")
+        T.save_manifest(self.folder, {"12": {"version": "12.15.0", "files": {
+            "12/debian-12.15.0-amd64-netinst.iso": {"version": "12.15.0", "sha256": "a" * 64}}}})
+        return line12 / "_archive" / "12.15.0" / "debian-12.15.0-amd64-netinst.iso"
+
+    def test_keep_default(self):
+        # a line without a count of its own follows keep_default (0: no old versions)
+        self.settings["keep_default"] = 0
+        self.update()
+        self.publish("13.8.0")
+        p, (o,) = self.update()
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+        self.assertIn("removed old version(s) 13.7.0 (keeping no old versions)", o.note)
+
+    def test_own_count_wins_over_the_default(self):
+        self.settings.update(keep_default=0, keep={"debian/13": None})        # null: every old version
+        self.update()
+        self.publish("13.8.0")
+        self.update()
+        self.assertTrue((self.folder / "13" / "_archive" / "13.7.0").is_dir())
+
+    def test_ended_line_keeps_its_last_files(self):
+        self.settings["keep_default"] = 0                  # keep_ended (the default) protects it
+        kept = self.ended_line()
+        p, outcomes = self.update(today=date(2026, 12, 10))
+        self.assertTrue(kept.is_file())
+        self.assertEqual(T.trim_folder("debian", self.folder, self.settings), [])
+        self.assertEqual(T.lines_without_keep("debian", self.folder, self.settings), [])
+
+    def test_ended_line_follows_the_keep_count_when_asked(self):
+        self.settings.update(keep_default=0, keep_ended=False)
+        kept = self.ended_line()
+        p, outcomes = self.update(today=date(2026, 12, 10))
+        self.assertFalse(kept.exists())
+        self.assertIn("removed old version(s) 12.15.0", next(o for o in outcomes if o.line == "12").note)
+
+    def test_trim_ended_line_with_keep_ended_off(self):
+        kept = self.ended_line()
+        self.update(today=date(2026, 12, 10))                 # retired: keep_default None keeps it
+        self.assertTrue(kept.is_file())
+        self.settings.update(keep_default=1, keep_ended=False)
+        self.assertEqual(T.trim_folder("debian", self.folder, self.settings), [])     # 1 old version: still kept
+        self.settings["keep_default"] = 0
+        (gone,) = T.trim_folder("debian", self.folder, self.settings)
+        self.assertEqual(gone[:2], ("12", "12.15.0"))
+        self.assertFalse(kept.exists())
+
     def test_rolling_waits_until_due(self):
         self.entry["channels"] = {"rolling": self.entry["channels"]["stable"]}
         del self.entry["channels"]["rolling"]["line"]                  # every version: the "rolling" line
@@ -434,6 +484,22 @@ class Update(unittest.TestCase):
         self.assertFalse((self.folder / "13" / "_archive").exists())
         self.assertIn("No downloaded files", self.cli("verify", "fedora"))
 
+    def test_keep_command(self):
+        self.assertEqual(self.cli("keep", "default", "0"), 0)
+        self.assertEqual(T.load_settings()["keep_default"], 0)
+        self.assertEqual(self.cli("keep", "debian/13", "all"), 0)
+        self.assertEqual(T.load_settings()["keep"], {"debian/13": None})
+        self.settings = T.load_settings()
+        self.assertEqual(self.cli("keep", "debian/13", "default"), 0)
+        self.assertEqual(T.load_settings()["keep"], {})
+        self.settings = T.load_settings()
+        self.assertEqual(self.cli("keep", "ended", "no"), 0)
+        self.assertIs(T.load_settings()["keep_ended"], False)
+        self.settings = T.load_settings()
+        self.assertEqual(self.cli("keep"), 0)                        # shows them
+        self.assertIn("yes|no", self.cli("keep", "ended", "maybe"))
+        self.assertIn("a number", self.cli("keep", "default", "some"))
+
     def test_update_reports_what_the_keep_count_removed(self):
         self.settings["keep"]["debian/13"] = 0
         self.update()
@@ -467,6 +533,48 @@ class Quiet:
 
     def print_above(self, text):
         pass
+
+
+class KeepSettings(unittest.TestCase):
+    """keep_default: 0 for a fresh install, "keep all" (null) for a settings file from before."""
+    def setUp(self):
+        path = T.settings_path()
+        path.unlink(missing_ok=True)
+        self.addCleanup(path.unlink, missing_ok=True)
+
+    def test_fresh_install_keeps_no_old_versions(self):
+        s = T.load_settings()
+        self.assertEqual((s["keep_default"], s["keep_ended"]), (0, True))
+        T.save_settings(s)
+        self.assertEqual(T.load_settings()["keep_default"], 0)
+
+    def test_older_settings_keep_everything(self):
+        path = T.settings_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"follow": {}, "keep": {"debian/13": 2}}')
+        s = T.load_settings()
+        self.assertIsNone(s["keep_default"])
+        self.assertIsNone(T.keep_count(s, "debian", "12"))
+        self.assertEqual(T.keep_count(s, "debian", "13"), 2)
+
+    def test_damaged_or_odd_values_keep_everything(self):
+        path = T.settings_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{not json")
+        self.assertIsNone(T.load_settings()["keep_default"])
+        for odd in ('-1', '"3"', 'true'):
+            path.write_text('{"keep_default": %s}' % odd)
+            self.assertIsNone(T.load_settings()["keep_default"], odd)
+
+    def test_keep_count(self):
+        s = dict(T.DEFAULTS, keep={"debian/13": 3, "debian/12": None}, keep_default=0, keep_ended=True)
+        self.assertEqual(T.keep_count(s, "debian", "13"), 3)
+        self.assertIsNone(T.keep_count(s, "debian", "12"))              # its own: every one
+        self.assertEqual(T.keep_count(s, "debian", "11"), 0)            # the default
+        self.assertIsNone(T.keep_count(s, "debian", "11", ended=True))  # ended: kept
+        self.assertEqual(T.keep_count(s, "debian", "13", ended=True), 3)   # its own count still wins
+        s["keep_ended"] = False
+        self.assertEqual(T.keep_count(s, "debian", "11", ended=True), 0)
 
 
 if __name__ == "__main__":

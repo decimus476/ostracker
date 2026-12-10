@@ -5,6 +5,17 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- A default keep count: how many old versions a release line keeps when it has no count of
+  its own (`ostracker keep default N|all`). A new setup keeps none, so only the newest version
+  of each line stays; a setup from before this version keeps every old version, as before,
+  until you change it.
+- A release line that reaches its end of life keeps its last release, whatever the keep count
+  (`ostracker keep ended yes|no`).
+- `ostracker keep` on its own shows the keep settings; `ostracker keep debian/13 default` makes
+  a line follow the default again (`all` now always means every old version).
+
 ## 0.2.0 (2026-12-10)
 
 - A Docker image for servers and NAS boxes: `ghcr.io/decimus476/ostracker`, for x86-64 and

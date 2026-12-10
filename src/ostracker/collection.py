@@ -77,26 +77,36 @@ def verify_folder(folder, each=None):
     return out
 
 
+def _lines(eid, folder):
+    """[(line, its _archive folder, ended)] in an entry's folder. A line has ended when nothing
+    of it is current any more (no manifest record): its last files are in its _archive (it
+    reached its end of life, or stopped being followed)."""
+    current = set(_manifest.load_manifest(folder))
+    return [(line, arch, line not in current)
+            for arch in _delete.archive_folders(folder)
+            for line in [arch.parent.relative_to(folder).as_posix()]]
+
+
 def trim_folder(eid, folder, settings, dry_run=False):
-    """Apply the keep counts (settings.json "keep", per "<entry>/<line>") to each release
-    line's _archive in an entry's folder. A line without a keep count keeps everything.
-    Returns [(line, version, bytes)] removed (with dry_run: that would be)."""
+    """Apply the keep counts (settings.keep_count: the line's own, else keep_default; an ended
+    line keeps everything while keep_ended is on) to each release line's _archive in an entry's
+    folder. Returns [(line, version, bytes)] removed (with dry_run: that would be)."""
     folder = Path(folder)
     out = []
-    for arch in _delete.archive_folders(folder):
-        line = arch.parent.relative_to(folder).as_posix()
-        keep = settings["keep"].get(f"{eid}/{line}")
+    for line, arch, ended in _lines(eid, folder):
+        keep = _settings.keep_count(settings, eid, line, ended)
         for version, size in _files.prune_archive(arch, keep, dry_run):
             out.append((line, version, size))
     return out
 
 
 def lines_without_keep(eid, folder, settings):
-    """Release lines with old versions but no keep count (they keep everything)."""
+    """Release lines with old versions and no keep count to apply (they keep everything,
+    though nobody chose that). Ended lines kept on purpose (keep_ended) aren't among them."""
     folder = Path(folder)
-    return [arch.parent.relative_to(folder).as_posix() for arch in _delete.archive_folders(folder)
-            if _files.archived_versions(arch)
-            and f"{eid}/{arch.parent.relative_to(folder).as_posix()}" not in settings["keep"]]
+    return [line for line, arch, ended in _lines(eid, folder)
+            if _files.archived_versions(arch) and _settings.keep_count(settings, eid, line, ended) is None
+            and not (ended and settings.get("keep_ended", True))]
 
 
 def kind_entries(root, settings, kind):
@@ -124,4 +134,5 @@ def move_kind(root, settings, kind, new, report=None):
 
 
 from . import (delete as _delete, download as _download, files as _files, folders as _folders,  # noqa: E402,F401
-               lists as _lists, lock as _lock, manifest as _manifest)  # (used inside functions; imported last)
+               lists as _lists, lock as _lock, manifest as _manifest,  # (used inside functions; imported last)
+               settings as _settings)
