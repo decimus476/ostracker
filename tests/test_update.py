@@ -195,7 +195,7 @@ class Update(unittest.TestCase):
 
     def test_rolling_waits_until_due(self):
         self.entry["channels"] = {"rolling": self.entry["channels"]["stable"]}
-        self.entry["channels"]["rolling"]["line"] = r"^()"            # every version is one line
+        del self.entry["channels"]["rolling"]["line"]                  # every version: the "rolling" line
         self.settings["follow"]["debian"]["channels"] = ["rolling"]
         self.update(today=date(2026, 12, 1))
         self.publish("13.8.0")

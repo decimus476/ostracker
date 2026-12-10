@@ -420,6 +420,1102 @@
         }
       },
       "why": "FreeBSD signs its checksums only inside the release announcement, so there's no signature file to check. Uncompressed images (.iso/.img), not the .xz copies."
+    },
+    "ubuntu": {
+      "name": "Ubuntu",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://ubuntu.com/",
+      "eol": "ubuntu",
+      "keys": {
+        "file": "ubuntu.asc",
+        "fingerprints": [
+          "843938DF228D22F7B3742BC0D94AA3F0EFE21092"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "desktop",
+          "name": "Desktop",
+          "kind": "live",
+          "match": "^ubuntu-[\\d.]+-desktop-[a-z0-9]+\\.iso$",
+          "main": true
+        },
+        {
+          "id": "server",
+          "name": "Server",
+          "kind": "installer",
+          "match": "^ubuntu-[\\d.]+-live-server-[a-z0-9]+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://releases.ubuntu.com/",
+              "match": "^(\\d+\\.\\d+(?:\\.\\d+)*)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "folders": [
+            "{index}{version}/"
+          ],
+          "files": "-{version}-",
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        }
+      },
+      "why": "Signed by the Ubuntu CD image key (2012), fingerprint from https://ubuntu.com/tutorials/how-to-verify-ubuntu. releases.ubuntu.com has x86-64 only (arm64 images are on cdimage.ubuntu.com: later)."
+    },
+    "kubuntu": {
+      "name": "Kubuntu",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://kubuntu.org/",
+      "eol": {
+        "24.04": "2027-04-30",
+        "26.04": "2029-04-30",
+        "26.10": "2027-07-15"
+      },
+      "keys": {
+        "file": "ubuntu.asc",
+        "fingerprints": [
+          "843938DF228D22F7B3742BC0D94AA3F0EFE21092"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "desktop",
+          "name": "Desktop",
+          "kind": "live",
+          "match": "^kubuntu-[\\d.]+-desktop-[a-z0-9]+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.ubuntu.com/kubuntu/releases/",
+              "match": "^(\\d+\\.\\d+(?:\\.\\d+)*)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "folders": [
+            "{index}{version}/release/"
+          ],
+          "files": "-{version}-",
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        }
+      },
+      "why": "Signed by the Ubuntu CD image key (2012), fingerprint from https://ubuntu.com/tutorials/how-to-verify-ubuntu. Flavors' LTS releases get 3 years of support, so the end dates are the list's own: add each new release's."
+    },
+    "xubuntu": {
+      "name": "Xubuntu",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://xubuntu.org/",
+      "eol": {
+        "24.04": "2027-04-30",
+        "26.04": "2029-04-30",
+        "26.10": "2027-07-15"
+      },
+      "keys": {
+        "file": "ubuntu.asc",
+        "fingerprints": [
+          "843938DF228D22F7B3742BC0D94AA3F0EFE21092"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "desktop",
+          "name": "Desktop",
+          "kind": "live",
+          "match": "^xubuntu-[\\d.]+-desktop-[a-z0-9]+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.ubuntu.com/xubuntu/releases/",
+              "match": "^(\\d+\\.\\d+(?:\\.\\d+)*)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "folders": [
+            "{index}{version}/release/"
+          ],
+          "files": "-{version}-",
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        }
+      },
+      "why": "Signed by the Ubuntu CD image key (2012), fingerprint from https://ubuntu.com/tutorials/how-to-verify-ubuntu. Flavors' LTS releases get 3 years of support, so the end dates are the list's own: add each new release's."
+    },
+    "lubuntu": {
+      "name": "Lubuntu",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://lubuntu.me/",
+      "eol": {
+        "24.04": "2027-04-30",
+        "26.04": "2029-04-30",
+        "26.10": "2027-07-15"
+      },
+      "keys": {
+        "file": "ubuntu.asc",
+        "fingerprints": [
+          "843938DF228D22F7B3742BC0D94AA3F0EFE21092"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "desktop",
+          "name": "Desktop",
+          "kind": "live",
+          "match": "^lubuntu-[\\d.]+-desktop-[a-z0-9]+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.ubuntu.com/lubuntu/releases/",
+              "match": "^(\\d+\\.\\d+(?:\\.\\d+)*)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "folders": [
+            "{index}{version}/release/"
+          ],
+          "files": "-{version}-",
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        }
+      },
+      "why": "Signed by the Ubuntu CD image key (2012), fingerprint from https://ubuntu.com/tutorials/how-to-verify-ubuntu. Flavors' LTS releases get 3 years of support, so the end dates are the list's own: add each new release's."
+    },
+    "ubuntu-mate": {
+      "name": "Ubuntu MATE",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://ubuntu-mate.org/",
+      "eol": {
+        "24.04": "2027-04-30",
+        "26.04": "2029-04-30",
+        "26.10": "2027-07-15"
+      },
+      "keys": {
+        "file": "ubuntu.asc",
+        "fingerprints": [
+          "843938DF228D22F7B3742BC0D94AA3F0EFE21092"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "desktop",
+          "name": "Desktop",
+          "kind": "live",
+          "match": "^ubuntu-mate-[\\d.]+-desktop-[a-z0-9]+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.ubuntu.com/ubuntu-mate/releases/",
+              "match": "^(\\d+\\.\\d+(?:\\.\\d+)*)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "folders": [
+            "{index}{version}/release/"
+          ],
+          "files": "-{version}-",
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        }
+      },
+      "why": "Signed by the Ubuntu CD image key (2012), fingerprint from https://ubuntu.com/tutorials/how-to-verify-ubuntu. Flavors' LTS releases get 3 years of support, so the end dates are the list's own: add each new release's. No 26.04 release."
+    },
+    "linuxmint": {
+      "name": "Linux Mint",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://linuxmint.com/",
+      "eol": "linuxmint",
+      "keys": {
+        "file": "linuxmint.asc",
+        "fingerprints": [
+          "27DEB15644C6B3CF3BD7D291300F846BA25BAE09"
+        ]
+      },
+      "cpu": {
+        "x86-64": "64bit"
+      },
+      "editions": [
+        {
+          "id": "cinnamon",
+          "name": "Cinnamon",
+          "kind": "live",
+          "match": "^linuxmint-[\\d.]+-cinnamon-64bit\\.iso$",
+          "main": true
+        },
+        {
+          "id": "mate",
+          "name": "MATE",
+          "kind": "live",
+          "match": "^linuxmint-[\\d.]+-mate-64bit\\.iso$"
+        },
+        {
+          "id": "xfce",
+          "name": "Xfce",
+          "kind": "live",
+          "match": "^linuxmint-[\\d.]+-xfce-64bit\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://mirrors.kernel.org/linuxmint/stable/",
+              "match": "^(\\d+(?:\\.\\d+)?)/$"
+            }
+          ],
+          "line": "^(\\d+)",
+          "folders": [
+            "{index}{version}/"
+          ],
+          "checksums": "sha256sum.txt",
+          "signature": "sha256sum.txt.gpg"
+        }
+      },
+      "why": "Mint has no download server of its own: kernel.org is one of the mirrors it lists. Key fingerprint from https://linuxmint.com/verify.php (the key server's copy carries third-party signatures gpg 2.2 can't read: cleaned with scripts/clean_key.py)."
+    },
+    "lmde": {
+      "name": "LMDE (Linux Mint Debian Edition)",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://linuxmint.com/",
+      "keys": {
+        "file": "linuxmint.asc",
+        "fingerprints": [
+          "27DEB15644C6B3CF3BD7D291300F846BA25BAE09"
+        ]
+      },
+      "cpu": {
+        "x86-64": "64bit"
+      },
+      "editions": [
+        {
+          "id": "cinnamon",
+          "name": "Cinnamon",
+          "kind": "live",
+          "match": "^lmde-\\d+-cinnamon-64bit\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://mirrors.kernel.org/linuxmint/debian/",
+              "match": "^lmde-(\\d+)-cinnamon-64bit\\.iso$",
+              "from": "files"
+            }
+          ],
+          "checksums": "sha256sum.txt",
+          "signature": "sha256sum.txt.gpg"
+        }
+      },
+      "why": "Every LMDE version sits in one folder; a new one moves the one before to the archive."
+    },
+    "kali": {
+      "name": "Kali Linux",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.kali.org/",
+      "keys": {
+        "file": "kali.asc",
+        "fingerprints": [
+          "827C8569F2518CC677FECA1AED65462EC8D5E4C5"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64",
+        "arm64": "arm64"
+      },
+      "editions": [
+        {
+          "id": "installer",
+          "name": "Installer",
+          "kind": "installer",
+          "match": "^kali-linux-[\\dW.-]+-installer-[a-z0-9]+\\.iso$",
+          "main": true
+        },
+        {
+          "id": "netinst",
+          "name": "Net install",
+          "kind": "netinst",
+          "match": "^kali-linux-[\\dW.-]+-installer-netinst-[a-z0-9]+\\.iso$"
+        },
+        {
+          "id": "purple",
+          "name": "Purple (defensive tools)",
+          "kind": "installer",
+          "match": "^kali-linux-[\\dW.-]+-installer-purple-[a-z0-9]+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.kali.org/",
+              "match": "^kali-(\\d{4}\\.\\d+)/$"
+            }
+          ],
+          "folders": [
+            "{index}kali-{version}/"
+          ],
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        },
+        "rolling": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdimage.kali.org/kali-weekly/",
+              "match": "^kali-linux-(\\d{4}-W\\d{2})-",
+              "from": "files"
+            }
+          ],
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.gpg"
+        }
+      },
+      "why": "Quarterly releases and weekly builds. The live image is published as a torrent only (torrents: later). Key fingerprint from https://www.kali.org/docs/introduction/download-official-kali-linux-images/."
+    },
+    "rocky": {
+      "name": "Rocky Linux",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://rockylinux.org/",
+      "eol": "rocky-linux",
+      "keys": {
+        "file": "rocky.asc",
+        "fingerprints": [
+          "FC226859C0860BF0DDB95B085B106C736FEDFC85",
+          "21CB256AE16FC54C6E652949702D426D350D275D",
+          "7051C470A929F454CEBE37B715AF5DAC6D745A60"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64"
+      },
+      "editions": [
+        {
+          "id": "dvd",
+          "name": "DVD",
+          "kind": "dvd",
+          "match": "^Rocky-[\\d.]+-(?:\\d+\\.\\d+-)?[a-z0-9_]+-dvd1?\\.iso$",
+          "main": true
+        },
+        {
+          "id": "boot",
+          "name": "Boot (net install)",
+          "kind": "netinst",
+          "match": "^Rocky-[\\d.]+-(?:\\d+\\.\\d+-)?[a-z0-9_]+-boot\\.iso$"
+        },
+        {
+          "id": "minimal",
+          "name": "Minimal",
+          "kind": "installer",
+          "match": "^Rocky-[\\d.]+-(?:\\d+\\.\\d+-)?[a-z0-9_]+-minimal\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.rockylinux.org/pub/rocky/",
+              "match": "^(\\d+\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "folders": [
+            "{index}{version}/isos/{cpu}/"
+          ],
+          "checksums": "CHECKSUM",
+          "signature": "CHECKSUM.asc"
+        }
+      },
+      "why": "Keys from https://dl.rockylinux.org/pub/rocky/ (RPM-GPG-KEY-Rocky-10, -9 and RPM-GPG-KEY-rockyofficial for 8), fingerprints as on https://rockylinux.org/resources/gpg-key-info. Each major version has its own key."
+    },
+    "opensuse-leap": {
+      "name": "openSUSE Leap",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.opensuse.org/",
+      "eol": "opensuse",
+      "keys": {
+        "file": "opensuse.asc",
+        "fingerprints": [
+          "AD485664E901B867051AB15F35A2F86E29B700A4"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64"
+      },
+      "editions": [
+        {
+          "id": "offline",
+          "name": "Offline installer",
+          "kind": "dvd",
+          "match": "^Leap-[\\d.]+-offline-installer-[a-z0-9_]+-Build[\\d.]+\\.install\\.iso$",
+          "main": true
+        },
+        {
+          "id": "online",
+          "name": "Online installer",
+          "kind": "netinst",
+          "match": "^Leap-[\\d.]+-online-installer-[a-z0-9_]+-Build[\\d.]+\\.install\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.opensuse.org/distribution/leap/",
+              "match": "^(1[6-9]\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+\\.\\d+)",
+          "folders": [
+            "{index}{version}/offline/",
+            "{index}{version}/online/"
+          ],
+          "checksums": "{file}.sha512",
+          "signature": "{file}.sha512.asc"
+        }
+      },
+      "why": "Leap 16 and later (15.x used another layout and is past its end of life). The file names with a Build number are kept (the names without one are replaced in place when rebuilt). Key from the openSUSE repository (repomd.xml.key), the openSUSE Project Signing Key."
+    },
+    "opensuse-tumbleweed": {
+      "name": "openSUSE Tumbleweed",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.opensuse.org/",
+      "keys": {
+        "file": "opensuse.asc",
+        "fingerprints": [
+          "AD485664E901B867051AB15F35A2F86E29B700A4"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "offline",
+          "name": "Offline installer",
+          "kind": "dvd",
+          "match": "^TW-offline-installer-[a-z0-9_]+-Snapshot\\d+\\.install\\.iso$",
+          "main": true
+        },
+        {
+          "id": "dvd",
+          "name": "DVD",
+          "kind": "dvd",
+          "match": "^openSUSE-Tumbleweed-DVD-x86_64-Snapshot\\d+-Media\\.iso$"
+        },
+        {
+          "id": "net",
+          "name": "Net install",
+          "kind": "netinst",
+          "match": "^openSUSE-Tumbleweed-NET-x86_64-Snapshot\\d+-Media\\.iso$"
+        },
+        {
+          "id": "kde-live",
+          "name": "Live KDE",
+          "kind": "live",
+          "match": "^openSUSE-Tumbleweed-KDE-Live-x86_64-Snapshot\\d+-Media\\.iso$"
+        },
+        {
+          "id": "gnome-live",
+          "name": "Live GNOME",
+          "kind": "live",
+          "match": "^openSUSE-Tumbleweed-GNOME-Live-x86_64-Snapshot\\d+-Media\\.iso$"
+        },
+        {
+          "id": "xfce-live",
+          "name": "Live Xfce",
+          "kind": "live",
+          "match": "^openSUSE-Tumbleweed-XFCE-Live-x86_64-Snapshot\\d+-Media\\.iso$"
+        },
+        {
+          "id": "rescue",
+          "name": "Rescue CD",
+          "kind": "live",
+          "match": "^openSUSE-Tumbleweed-Rescue-CD-x86_64-Snapshot\\d+-Media\\.iso$"
+        }
+      ],
+      "channels": {
+        "rolling": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.opensuse.org/tumbleweed/iso/",
+              "match": "^(?:TW-offline-installer|openSUSE-Tumbleweed-[A-Za-z-]+)-x86_64-Snapshot(\\d+)(?:\\.install|-Media)\\.iso$",
+              "from": "files"
+            }
+          ],
+          "checksums": [
+            "{file}.sha512",
+            "{file}.sha256"
+          ],
+          "signature": [
+            "{file}.sha512.asc",
+            "{file}.sha256.asc"
+          ]
+        }
+      },
+      "why": "x86-64 only here (arm64 builds are in the ports tree: later). The installer has a .sha512 file, the other images .sha256. openSUSE signs with version 3 signatures, which sqv refuses: gpg checks them."
+    },
+    "manjaro": {
+      "name": "Manjaro",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://manjaro.org/",
+      "keys": {
+        "file": "manjaro.asc",
+        "fingerprints": [
+          "3B794DE6D4320FCE594F4171279E7CF5D8D56EC8"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "kde",
+          "name": "KDE Plasma",
+          "kind": "live",
+          "match": "^manjaro-kde-[\\d.]+-\\d+-linux\\d+\\.iso$",
+          "main": true
+        },
+        {
+          "id": "gnome",
+          "name": "GNOME",
+          "kind": "live",
+          "match": "^manjaro-gnome-[\\d.]+-\\d+-linux\\d+\\.iso$"
+        },
+        {
+          "id": "xfce",
+          "name": "Xfce",
+          "kind": "live",
+          "match": "^manjaro-xfce-[\\d.]+-\\d+-linux\\d+\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://manjaro.org/products/download/x86",
+              "match": "/manjaro-(?:kde|gnome|xfce)-([\\d.]+)-\\d+-linux\\d+\\.iso$",
+              "from": "links"
+            }
+          ],
+          "checksums": "{file}.sha256",
+          "signature": "{file}.sig",
+          "signs": "file"
+        }
+      },
+      "why": "No folder listing: the download page's links. The ISO itself is signed by the Manjaro Build Server key, taken from the manjaro-keyring package (the wiki page explaining it had moved)."
+    },
+    "endeavouros": {
+      "name": "EndeavourOS",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://endeavouros.com/",
+      "keys": {
+        "file": "endeavouros.asc",
+        "fingerprints": [
+          "8F43FC374CD4CEEA19CEE323E3D8752ACDF595A1"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "live",
+          "name": "Live (KDE Plasma)",
+          "kind": "live",
+          "match": "^EndeavourOS_[A-Za-z-]+-\\d{4}\\.\\d{2}\\.\\d{2}\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://mirror.alpix.eu/endeavouros/iso/",
+              "match": "^EndeavourOS_[A-Za-z-]+-(\\d{4}\\.\\d{2}\\.\\d{2})\\.iso$",
+              "from": "files"
+            }
+          ],
+          "checksums": "{file}.sha512sum",
+          "signature": "{file}.sig",
+          "signs": "file"
+        }
+      },
+      "why": "EndeavourOS has no download server of its own: alpix.eu is one of the mirrors it lists. Key from its keyring repository (github.com/endeavouros-team/keyring)."
+    },
+    "cachyos": {
+      "name": "CachyOS",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://cachyos.org/",
+      "keys": {
+        "file": "cachyos.asc",
+        "fingerprints": [
+          "882DCFE48E2051D48E2562ABF3B607488DB35A47"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "desktop",
+          "name": "Desktop",
+          "kind": "live",
+          "match": "^cachyos-desktop-linux-\\d+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "rolling": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://mirror.cachyos.org/ISO/desktop/",
+              "match": "^(\\d{6})/$"
+            }
+          ],
+          "folders": [
+            "{index}{version}/"
+          ],
+          "checksums": "{file}.sha256",
+          "signature": "{file}.sig",
+          "signs": "file"
+        }
+      },
+      "why": "Key from the cachyos-keyring package. The handheld edition is in another folder (later)."
+    },
+    "centos-stream": {
+      "name": "CentOS Stream",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.centos.org/",
+      "eol": "centos-stream",
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64"
+      },
+      "editions": [
+        {
+          "id": "dvd",
+          "name": "DVD",
+          "kind": "dvd",
+          "match": "^CentOS-Stream-\\d+-\\d{8}\\.\\d+-[a-z0-9_]+-dvd1\\.iso$",
+          "main": true
+        },
+        {
+          "id": "boot",
+          "name": "Boot (net install)",
+          "kind": "netinst",
+          "match": "^CentOS-Stream-\\d+-\\d{8}\\.\\d+-[a-z0-9_]+-boot\\.iso$"
+        }
+      ],
+      "channels": {
+        "rolling": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://mirror.stream.centos.org/10-stream/BaseOS/x86_64/iso/",
+              "match": "^CentOS-Stream-(10-\\d{8}\\.\\d+)-x86_64-(?:dvd1|boot)\\.iso$",
+              "from": "files"
+            },
+            {
+              "index": "https://mirror.stream.centos.org/10-stream/BaseOS/aarch64/iso/",
+              "match": "^CentOS-Stream-(10-\\d{8}\\.\\d+)-aarch64-(?:dvd1|boot)\\.iso$",
+              "from": "files"
+            },
+            {
+              "index": "https://mirror.stream.centos.org/9-stream/BaseOS/x86_64/iso/",
+              "match": "^CentOS-Stream-(9-\\d{8}\\.\\d+)-x86_64-(?:dvd1|boot)\\.iso$",
+              "from": "files"
+            },
+            {
+              "index": "https://mirror.stream.centos.org/9-stream/BaseOS/aarch64/iso/",
+              "match": "^CentOS-Stream-(9-\\d{8}\\.\\d+)-aarch64-(?:dvd1|boot)\\.iso$",
+              "from": "files"
+            }
+          ],
+          "line": "^(\\d+)-",
+          "checksums": "{file}.SHA256SUM"
+        }
+      },
+      "why": "Each image has its own SHA256SUM file; CentOS doesn't sign them."
+    },
+    "qubes": {
+      "name": "Qubes OS",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://www.qubes-os.org/",
+      "keys": {
+        "file": "qubes.asc",
+        "fingerprints": [
+          "F3FA3F99D6281F7B3A3E5E871C3D9B627F3FADA4"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "installer",
+          "name": "Installer",
+          "kind": "installer",
+          "match": "^Qubes-R[\\d.]+-x86_64\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://mirrors.edge.kernel.org/qubes/iso/",
+              "match": "^Qubes-R(\\d+\\.\\d+\\.\\d+)-x86_64\\.iso$",
+              "from": "files"
+            }
+          ],
+          "checksums": "{file}.DIGESTS",
+          "signature": "{file}.asc",
+          "signs": "file"
+        }
+      },
+      "why": "The kernel.org mirror Qubes' download page links. Each release series has its own signing key (here 4.3's, from keys.qubes-os.org, signed by the Qubes master key): a new series needs its key added."
+    },
+    "proxmox-ve": {
+      "name": "Proxmox VE",
+      "kind": "linux",
+      "section": "appliances",
+      "home": "https://www.proxmox.com/",
+      "eol": "proxmox-ve",
+      "keys": {
+        "file": "proxmox.asc",
+        "fingerprints": [
+          "24B30F06ECC1836A4E5EFECBA7BCD1420BFE778E",
+          "F4E136C67CDCE41AE6DE6FC81140AF8F639E0C39"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "installer",
+          "name": "Installer",
+          "kind": "installer",
+          "match": "^proxmox-ve_\\d+\\.\\d+-\\d+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://enterprise.proxmox.com/iso/",
+              "match": "^proxmox-ve_(\\d+\\.\\d+-\\d+)\\.iso$",
+              "from": "files"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "checksums": "{file}.sha256",
+          "signature": "{file}.asc",
+          "signs": "file"
+        }
+      },
+      "why": "Release keys of Debian 13 (Trixie, Proxmox VE 9) and 12 (Bookworm, 8) from enterprise.proxmox.com/debian/. arm64 images: later."
+    },
+    "truenas": {
+      "name": "TrueNAS Community Edition",
+      "kind": "linux",
+      "section": "appliances",
+      "home": "https://www.truenas.com/",
+      "keys": {
+        "file": "truenas.asc",
+        "fingerprints": [
+          "C8D62DEF767C1DB0DFF4E6EC358EAA9112CF7946"
+        ]
+      },
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "installer",
+          "name": "Installer",
+          "kind": "installer",
+          "match": "^TrueNAS-SCALE-[\\d.]+\\.iso$",
+          "main": true
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://www.truenas.com/download-truenas-community-edition/",
+              "match": "/TrueNAS-SCALE-([\\d.]+)\\.iso$",
+              "from": "links"
+            }
+          ],
+          "checksums": "{file}.sha256",
+          "signature": "{file}.gpg",
+          "signs": "file"
+        }
+      },
+      "why": "The download page's links. Key fingerprint from https://www.truenas.com/docs/scale/gettingstarted/install/installingscale/."
+    },
+    "xcp-ng": {
+      "name": "XCP-ng",
+      "kind": "linux",
+      "section": "appliances",
+      "home": "https://xcp-ng.org/",
+      "keys": {
+        "file": "xcp-ng.asc",
+        "fingerprints": [
+          "34AC2EB68248FED6D076838ACD75783A3FD3AC9E"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64"
+      },
+      "editions": [
+        {
+          "id": "installer",
+          "name": "Installer",
+          "kind": "installer",
+          "match": "^xcp-ng-[\\d.]+-\\d{8}(?:\\.\\d+)?\\.iso$",
+          "main": true
+        },
+        {
+          "id": "netinstall",
+          "name": "Net install",
+          "kind": "netinst",
+          "match": "^xcp-ng-[\\d.]+-\\d{8}(?:\\.\\d+)?-netinstall\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://updates.xcp-ng.org/isos/8.3/",
+              "match": "^xcp-ng-(\\d+\\.\\d+\\.\\d+-\\d{8}(?:\\.\\d+)?)(?:-netinstall)?\\.iso$",
+              "from": "files"
+            }
+          ],
+          "checksums": "SHA256SUMS",
+          "signature": "SHA256SUMS.asc"
+        }
+      },
+      "why": "XCP-ng 8.3 (a new major version needs its folder added). Key from the xcp-ng-release package."
+    },
+    "almalinux": {
+      "name": "AlmaLinux",
+      "kind": "linux",
+      "section": "distributions",
+      "home": "https://almalinux.org/",
+      "eol": "almalinux",
+      "keys": {
+        "file": "almalinux.asc",
+        "fingerprints": [
+          "EE6DB7B98F5BF5EDD9DA0DE5DEE5C11CC2A1E572",
+          "BF18AC2876178908D6E71267D36CB86CB86B3716",
+          "5E9B8F5617B5066CE92057C3488FCF7C3ABB34F8",
+          "BC5EDDCADF502C077F1582882AE81E8ACED7258B"
+        ]
+      },
+      "cpu": {
+        "x86-64": "x86_64",
+        "arm64": "aarch64"
+      },
+      "editions": [
+        {
+          "id": "dvd",
+          "name": "DVD",
+          "kind": "dvd",
+          "match": "^AlmaLinux-[\\d.]+-[a-z0-9_]+-dvd\\.iso$",
+          "main": true
+        },
+        {
+          "id": "boot",
+          "name": "Boot (net install)",
+          "kind": "netinst",
+          "match": "^AlmaLinux-[\\d.]+-[a-z0-9_]+-boot\\.iso$"
+        },
+        {
+          "id": "minimal",
+          "name": "Minimal",
+          "kind": "installer",
+          "match": "^AlmaLinux-[\\d.]+-[a-z0-9_]+-minimal\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://repo.almalinux.org/almalinux/",
+              "match": "^(\\d+\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "folders": [
+            "{index}{version}/isos/{cpu}/"
+          ],
+          "checksums": "CHECKSUM",
+          "signs": "inline"
+        }
+      },
+      "why": "CHECKSUM is clearsigned. Keys from repo.almalinux.org (RPM-GPG-KEY-AlmaLinux-10, -9, and RPM-GPG-KEY-AlmaLinux for 8)."
+    },
+    "ghostbsd": {
+      "name": "GhostBSD",
+      "kind": "bsd",
+      "section": "distributions",
+      "home": "https://www.ghostbsd.org/",
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "mate",
+          "name": "MATE",
+          "kind": "live",
+          "match": "^GhostBSD-[\\w.]+\\.iso$",
+          "main": true
+        },
+        {
+          "id": "xfce",
+          "name": "Xfce",
+          "kind": "live",
+          "match": "^GhostBSD-[\\w.]+-XFCE\\.iso$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://download.ghostbsd.org/releases/amd64/latest/",
+              "match": "^GhostBSD-([\\d.]+R[\\w.]+?)(?:-XFCE)?\\.iso$",
+              "from": "files"
+            }
+          ],
+          "checksums": "{file}.sha256"
+        }
+      },
+      "why": "No signatures published."
+    },
+    "netbsd": {
+      "name": "NetBSD",
+      "kind": "bsd",
+      "section": "distributions",
+      "home": "https://www.netbsd.org/",
+      "eol": "netbsd",
+      "cpu": {
+        "x86-64": "amd64"
+      },
+      "editions": [
+        {
+          "id": "dvd",
+          "name": "Installer (DVD image)",
+          "kind": "dvd",
+          "match": "^NetBSD-[\\d.]+-amd64-dvd\\.iso$",
+          "main": true
+        },
+        {
+          "id": "usb",
+          "name": "Installer (USB image)",
+          "kind": "installer",
+          "match": "^NetBSD-[\\d.]+-amd64-install\\.img\\.gz$"
+        },
+        {
+          "id": "live",
+          "name": "Live (USB image)",
+          "kind": "live",
+          "match": "^NetBSD-[\\d.]+-amd64-live\\.img\\.gz$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://cdn.netbsd.org/pub/NetBSD/",
+              "match": "^NetBSD-(\\d+\\.\\d+)/$"
+            }
+          ],
+          "line": "^(\\d+)\\.",
+          "folders": [
+            "{index}NetBSD-{version}/images/"
+          ],
+          "files": "-{cpu}-",
+          "checksums": "SHA512"
+        }
+      },
+      "why": "No signatures published with the images."
     }
   }
 }

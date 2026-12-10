@@ -10,8 +10,9 @@ checks, Windows / macOS / Mobile, Docker, the app's design) and the work per ver
 starting work, tick items off there as they land, and update it when a decision changes.
 
 **Status:** 0.1.0 (Linux and BSD on the command line) is being built. The command line, the
-fetchers, checksum and signature checks and the update itself work; the list holds Debian, Arch
-Linux, Fedora and FreeBSD so far. The roadmap's 0.1 section says what's left.
+fetchers, checksum and signature checks and the update itself work; the list holds 26 entries,
+each checked against its real server. `docs/list-survey.md` says how the rest of the approved list
+publishes its images; the roadmap's 0.1 section says what's left.
 
 ## Relation to Emu Tracker
 
@@ -29,8 +30,9 @@ maintainer (a fix there is a separate job in that repository).
 | `src/ostracker/__init__.py` | `__version__`, the one place the version is set. |
 | `src/ostracker/tracker.py` | **The index** of the backend: every name the modules define, reachable as `T.<name>` and always live (reading `T.x` reads the owning module's `x`; setting it, or `mock.patch.object(T, "x")`, sets it there). Owners are found automatically when it loads; two modules defining the same name is an error. Standard library modules are not reachable through it: patch them on the module that uses them (`sys.modules["ostracker.download"].time`). Its docstring lists the modules. |
 | `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `process` (`plan` and `run`: one entry's update), `collection` (`verify_folder`, `trim_folder`, `entry_folders`), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
-| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror, then verify, trim and delete (also through `T.main`). `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
+| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror, then verify, trim and delete (also through `T.main`). `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys (detached and clearsigned, the gpg fallback). `test_sources.py`: the mirror fetcher's ways of finding versions and files. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
 | `definitions/` | The list (`os.json`) and signing keys (`keys/<file>.asc`, named by the entry's `keys.file`). A key file must hold exactly the fingerprints the entry pins (checked when the list loads). |
+| `scripts/clean_key.py` | Makes a key file from a downloaded key (armored or binary): only the pinned keys, their names, subkeys and own signatures. Use it for every key added: key servers add third-party signatures gpg 2.2 can't read. |
 | `docs/` | `roadmap.md`, `copied-from-emutracker.md`. |
 
 ## Running and testing
@@ -91,10 +93,27 @@ maintainer (a fix there is a separate job in that repository).
   `delete` deletes only what `stored_files` lists; deleting a line's last current file also
   removes its checksum files and its manifest record, so the next update starts that line afresh.
   All three work on every entry folder on disk (`entry_folders`), followed or not.
+- **The mirror fetcher** (`sources.fetch_mirror`) covers most entries: versions from folder names,
+  from file names in one folder (`"from": "files"`) or from a download page's links
+  (`"from": "links"`); a checksum file per folder or per image (`"{file}.sha256"`, or a list to
+  try in order); a signature over the checksum file, over the image (`"signs": "file"`) or inside
+  a clearsigned checksum file (`"signs": "inline"`). Without a `line` pattern a channel is one line
+  named after it, so a new version archives the one before. Per line it takes the newest version,
+  filling editions it lacks from the version before (an Asset's own `version` then says so), and
+  the newest build of each edition and CPU type. In a folder shared by every CPU type, a file's
+  CPU comes from its name.
+- **Adding an entry:** find who signs the checksum file (`gpg --list-packets` on the signature),
+  get that key from the project's own server or keyring package, check the fingerprint against
+  its documentation where it has some, clean it with `scripts/clean_key.py`, and say where it came
+  from in the entry's `why`. Then check the entry against the real server (as `explain --all`, and
+  by fetching its checksum files and signatures).
 - **Signatures** (`checks.verify_signature`): sqv first, then gpg in a throwaway home folder that
   also checks the signing key is pinned. Only the entry's own key file is used, never keys from
   elsewhere. Without either program: "not checked: ..." (noted, not failed). sqv's calling form is
   read from its `--help` (Debian 12's sqv 1.1 takes `SIG FILE`, newer ones `--signature-file SIG FILE`).
+  sqv refuses some signatures for their format (openSUSE's version 3 signatures, XCP-ng's SHA-1
+  key binding): those go to gpg, and the result says "ok (by gpg: ...)"; without gpg, "not
+  checked". Clearsigned files are split into text and signature (`split_clearsigned`) first.
   On Debian, signify's command is `signify-openbsd`.
 
 ## Working with the maintainer

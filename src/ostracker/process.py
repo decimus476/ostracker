@@ -63,7 +63,8 @@ def plan(eid, entry, settings, root, today=None):
     cpus = [c for c in settings.get("cpu") or ["x86-64"] if c in _lists.CPU_TYPES]
     editions = set(follow.get("editions") or [_lists.main_edition(entry)])
     lines = follow.get("lines")
-    line_ok = _eol.line_filter(entry, today.isoformat()) if lines is None else (lambda line, v: line in lines)
+    line_ok = (_eol.line_filter(entry, today.isoformat()) if lines is None
+               else (lambda line, v: line in lines or line in _lists.CHANNELS))
     seen_lines = set()
     for channel in follow.get("channels") or [_lists.first_channel(entry)]:
         spec = entry["channels"].get(channel)
@@ -103,6 +104,14 @@ def todo(p, release, wanted):
     return out
 
 
+def _per_file_hash(asset, sums):
+    """A checksum file made for one image (its name starts with the image's: x.iso.sha256) may
+    hold a bare hash, or name the file differently (an alias): its only hash is the image's."""
+    if not asset.checksums.rsplit("/", 1)[-1].startswith(asset.name) or len(set(sums.values())) != 1:
+        return ""
+    return next(iter(sums.values()))
+
+
 def fetch_small(url):
     """A checksum file or signature, as bytes."""
     with _net.http_open(url) as r:
@@ -118,7 +127,7 @@ def sidecar_names(release):
     are told apart by their folder: iso-cd_SHA256SUMS."""
     urls = {}
     for a in release.assets:
-        for url in (a.checksums, a.signature if a.signs == "checksums" else ""):
+        for url in (a.checksums, sums_signature(a) if a.signs == "checksums" else ""):
             if url:
                 urls[url] = a.folder
     base = {u: u.rsplit("/", 1)[-1] for u in urls}
@@ -128,6 +137,16 @@ def sidecar_names(release):
     return {u: (f"{urls[u]}_{n}" if counts[n] > 1 and urls[u] else n) for u, n in base.items()}
 
 
+INLINE = "inline"           # sig_url for a clearsigned checksum file
+
+
+def sums_signature(asset):
+    """What _checked_sums checks the asset's checksum file with: its signature's URL, INLINE, or ""."""
+    if asset.signs == "inline":
+        return INLINE
+    return asset.signature if asset.signs == "checksums" else ""
+
+
 def _checked_sums(p, url, sig_url, cache, tmp):
     """(parsed checksums, signature status) for a checksum file; fetched and checked once per run."""
     if url not in cache:
@@ -135,12 +154,14 @@ def _checked_sums(p, url, sig_url, cache, tmp):
         path = tmp / f"sums{len(cache)}"
         path.write_bytes(data)
         status = "none"
-        if sig_url:
+        if sig_url == INLINE:
+            status = _checks.verify_signature(path, None, p.entry)      # raises BadSignature
+        elif sig_url:
             sig = tmp / f"sig{len(cache)}"
             sig.write_bytes(fetch_small(sig_url))
             status = _checks.verify_signature(path, sig, p.entry)       # raises BadSignature
         cache[url] = (_checks.parse_checksums(data.decode("utf-8", "replace")), status, path,
-                      tmp / f"sig{len(cache)}" if sig_url else None)
+                      tmp / f"sig{len(cache)}" if sig_url and sig_url != INLINE else None)
     return cache[url]
 
 
@@ -185,8 +206,8 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
         for a in need:
             try:
                 if a.checksums:
-                    sums, _status, _path, _sig = _checked_sums(p, a.checksums, a.signature if a.signs == "checksums" else "", cache, tmp)
-                    a.digest = a.digest or sums.get(a.name, "")
+                    sums, _status, _path, _sig = _checked_sums(p, a.checksums, sums_signature(a), cache, tmp)
+                    a.digest = a.digest or sums.get(a.name, "") or _per_file_hash(a, sums)
                 if not a.digest:
                     raise RuntimeError("no published checksum for it")
                 ready.append(a)
@@ -196,7 +217,7 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
         if problem:
             out.failed += [(a.name, problem) for a in ready]
             return out
-        delivered = set()
+        delivered = {}                       # (edition, cpu) -> the version delivered
         with progress_cls([a.size or 0 for a in ready]) as progress:
             for a in ready:
                 try:
@@ -213,13 +234,13 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                             part.unlink(missing_ok=True)
                             raise
                         shutil.copyfile(sig, line_dir / (a.name + ".sig"))
-                        state.setdefault("sidecars", {})[a.name + ".sig"] = release.version
+                        state.setdefault("sidecars", {})[a.name + ".sig"] = a.version or release.version
                     dest = line_dir / a.name
                     part.replace(dest)
                     state["files"][rp_of(release, a)] = {
-                        "key": release.key, "version": release.version, "sig": a.sig, "sha256": sha,
+                        "key": release.key, "version": a.version or release.version, "sig": a.sig, "sha256": sha,
                         "edition": a.edition, "cpu": a.cpu, "signature": status}
-                    delivered.add((a.edition, a.cpu))
+                    delivered[(a.edition, a.cpu)] = a.version or release.version
                     out.downloaded.append((a.name, dest.stat().st_size))
                     _logs.LOG.info(f"downloaded {dest} (signature: {status})")
                 except Exception as e:
@@ -227,7 +248,7 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                     _logs.LOG.error(f"{p.eid}: {a.name}: {e}")
         # Older versions of what was just delivered move to the archive
         for rp, rec in list(state["files"].items()):
-            if rec.get("version") != release.version and (rec.get("edition"), rec.get("cpu")) in delivered:
+            if (rec.get("edition"), rec.get("cpu")) in delivered and rec.get("version") != delivered[(rec.get("edition"), rec.get("cpu"))]:
                 if _files.archive_file(p.folder / rp, rec["version"], rec.get("sha256")):
                     out.archived.append(rp)
                 del state["files"][rp]
@@ -238,19 +259,22 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
         incoming = {names[url] for url in cache}
         incoming |= {names[a.signature] for a in release.assets
                      if a.signs == "checksums" and a.checksums in cache and a.signature in names}
-        old_versions = {rec.get("version") for rec in state["files"].values()} | {release.version}
+        fresh = {a.version or release.version for a in release.assets}
+        old_versions = {rec.get("version") for rec in state["files"].values()} | fresh
         for name, version in list(state.get("sidecars", {}).items()):
-            if version != release.version and (version not in old_versions or name in incoming):
+            if version not in fresh and (version not in old_versions or name in incoming):
                 if _files.archive_file(line_dir / name, version):
                     out.archived.append(f"{release.line}/{name}")
                 del state["sidecars"][name]
         for url, (_sums, _status, path, sig) in cache.items():
+            owner = next(a for a in release.assets if a.checksums == url)
+            version = owner.version or release.version
             shutil.copyfile(path, line_dir / names[url])
-            state.setdefault("sidecars", {})[names[url]] = release.version
-            sig_url = next((a.signature for a in release.assets if a.checksums == url and a.signs == "checksums"), "")
+            state.setdefault("sidecars", {})[names[url]] = version
+            sig_url = owner.signature if owner.signs == "checksums" else ""
             if sig and sig_url:
                 shutil.copyfile(sig, line_dir / names[sig_url])
-                state["sidecars"][names[sig_url]] = release.version
+                state["sidecars"][names[sig_url]] = version
         if not out.failed:
             state.update(channel=release.channel, version=release.version, key=release.key,
                          downloaded=today.isoformat())

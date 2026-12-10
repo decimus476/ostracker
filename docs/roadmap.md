@@ -132,6 +132,9 @@ Each kind can have a folder of its own (a setting), as in Emu Tracker.
   official page; you download in your browser and run `ostracker import`.
 - **pfSense CE** works the same way if Netgate has a download page for it; otherwise it stays off
   the list. (Its normal route is the Netgate Installer through Netgate's store.)
+- **elementary OS** too (decided December 10, 2026): it offers downloads only through its
+  pay-what-you-want page, with links that expire, and publishes no checksum. Its entry is a link
+  to that page; `ostracker import` files what you download.
 - **macOS.** Every full installer (`InstallAssistant.pkg`) Apple's software update catalog still
   lists, plus Apple Silicon restore images (IPSW) for the Macs in your device list.
 - **Mobile.** GrapheneOS, LineageOS, /e/OS, CalyxOS, postmarketOS and Ubuntu Touch. Not Google's own
@@ -199,19 +202,21 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
 - [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-      (done: format, validation, pinned keys checked on load; Debian, Arch Linux, Fedora,
-      FreeBSD in; still to add: the rest of the approved list, `scripts/format_list.py`)
+      (done: format, validation, pinned keys checked on load; 26 entries in; still to add: the
+      entries needing JSON, SourceForge, GitHub, redirect and page fetchers, signify and openssl
+      (see `docs/list-survey.md`), `scripts/format_list.py`)
 - [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
       `settings.json` `folders`; still to do: a command to set a kind's own folder)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
 - [ ] Fetchers: a general "mirror folder plus version pattern" fetcher, JSON feeds (Fedora, Arch,
-      Alpine...), and the ones specific distros need (done: `mirror`, `archlinux`, `fedora`;
-      still to do: Debian's weekly builds and FreeBSD's testing and snapshot builds, and
-      whatever the rest of the list needs)
+      Alpine...), and the ones specific distros need (done: `mirror` with versions from folders,
+      file names or page links and per-file checksums, `archlinux`, `fedora`; still to do: Debian's
+      weekly builds, FreeBSD's testing and snapshot builds, and the fetchers in the survey)
 - [x] Sorting files: edition, CPU type, kind of image
 - [ ] Checks: SHA256SUMS-style files; `sqv` / `gpg`, `signify` and `openssl` signatures
-      (done: checksum files, sqv and gpg, tested with real Debian signatures; still to do:
-      Fedora's signed CHECKSUM files, `signify` for OpenBSD, `openssl`)
+      (done: checksum files, sqv and gpg, clearsigned files, gpg for formats sqv refuses, tested
+      with real signatures; still to do: Fedora's signed CHECKSUM files in its entry, `signify` for
+      OpenBSD, `openssl`)
 - [x] Channels, release lines, keep counts, rolling frequency, EOL from endoflife.date
 - [x] `settings.json` and the subcommands (folder, cpu, list, follow, unfollow, keep,
       frequency, explain, update)
@@ -237,7 +242,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 ### 0.5.0: Windows and import
 
 - [ ] Version and checksum tracking from Microsoft's pages, languages, `import`
-- [ ] pfSense CE, if it has a download page
+- [ ] pfSense CE, if it has a download page; elementary OS (a link to its download page)
 
 ### 0.6.0: Mobile
 
@@ -275,13 +280,12 @@ Server, Bazzite, openSUSE Aeon.
 | EndeavourOS | stable | sha512 + GPG | |
 | CachyOS | rolling (monthly ISOs) | sha256 + GPG | check |
 | Pop!_OS | stable | sha256 | check: signature |
-| Zorin OS | stable | sha256 | Core edition only (Pro is paid); check |
-| elementary OS | stable | sha256 | check: the download page is pay-what-you-want |
+| Zorin OS | stable | sha256 | Core edition only (Pro is paid); checksums only on a help page (read from it: the health check catches a redesign) |
+| elementary OS | stable | none published | import only, like Windows: a link to its download page (0.5.0) |
 | MX Linux | stable | sha256 + GPG | SourceForge |
 | NixOS | stable, rolling (unstable) | sha256 | no signature |
 | Alpine Linux | stable | sha256 + GPG | latest-releases.yaml |
 | Gentoo | rolling (weekly install images) | DIGESTS + GPG | |
-| Void Linux | rolling | sha256 + signify | |
 | Rocky Linux | stable (10, 9) | CHECKSUM (signed) | |
 | AlmaLinux | stable (10, 9) | CHECKSUM (signed) | |
 | CentOS Stream | rolling (10, 9) | CHECKSUM | check: signature |
@@ -307,7 +311,7 @@ Server, Bazzite, openSUSE Aeon.
 | TrueNAS Community Edition | sha256 | Linux based |
 | XCP-ng | sha256 | |
 | LibreELEC | sha256 | images per board (Generic x86, Raspberry Pi...) as editions |
-| OSMC | md5 / check | images per device as editions |
+| OSMC | MD5 only (shown as such) | images per device as editions |
 
 ### BSD: Distributions
 
@@ -316,7 +320,6 @@ Server, Bazzite, openSUSE Aeon.
 | FreeBSD | stable (15.x, 14.x), testing (RCs), rolling (-CURRENT snapshots) | CHECKSUM.SHA256 | the signed checksums are in release announcements: check |
 | OpenBSD | stable | SHA256 + signify | |
 | NetBSD | stable (10.x, 9.x) | SHA512 | check: signature |
-| DragonFly BSD | stable | check | |
 | GhostBSD | stable | sha256 | check |
 
 ### BSD: Appliances
@@ -329,6 +332,8 @@ Server, Bazzite, openSUSE Aeon.
 ### Left out on purpose
 
 - **Slackware:** no release since 15.0 (2022), so it fails the 1-year rule.
+- **Void Linux** (newest live images April 2025) and **DragonFly BSD** (6.4.2, May 2025): fail the
+  1-year rule (December 2026). Looked at again at the quarterly review.
 - **Ventoy and other USB writers:** they're tools for making USB sticks, not bootable images.
 - **Hiren's BootCD PE and similar:** built by third parties from Windows.
 

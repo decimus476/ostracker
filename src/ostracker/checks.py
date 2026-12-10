@@ -3,7 +3,9 @@
 """Checks: reading checksum files, and checking signatures with sqv or gpg.
 
     parse_checksums(text)                     {file name: "sha256:<hex>"} from SHA256SUMS-style files
+                                              (a bare hash, as some per-file .sha256 files hold: name "")
     verify_signature(data, sig, entry)        "ok" or "not checked: ..."; raises BadSignature
+                                              (sig None: data is clearsigned, split_clearsigned)
 
 Checksum files come in two styles, both read here (and both may sit inside a clearsigned PGP
 message, as Fedora's CHECKSUM files do):
@@ -22,6 +24,8 @@ from pathlib import Path
 
 ALGOS = {32: "md5", 40: "sha1", 64: "sha256", 128: "sha512"}
 NOT_CHECKED = "not checked"
+# sqv's words for a signature it won't consider because of its format, not its content
+OUTDATED = re.compile(r"Policy rejected|not considered secure")
 
 
 class BadSignature(RuntimeError):
@@ -37,10 +41,10 @@ def parse_checksums(text):
         if m:
             algo, name, hexd = m.group(1).lower(), m.group(2), m.group(3).lower()
         else:
-            m = re.match(r"^([0-9a-fA-F]{32,128})\s+\*?(.+)$", line)
+            m = re.match(r"^([0-9a-fA-F]{32,128})(?:\s+\*?(.+))?$", line)
             if not m or len(m.group(1)) not in ALGOS:
                 continue
-            hexd, name = m.group(1).lower(), m.group(2).strip()
+            hexd, name = m.group(1).lower(), (m.group(2) or "").strip()     # "": a bare hash
             algo = ALGOS[len(hexd)]
         if {"md5": 32, "sha1": 40, "sha256": 64, "sha512": 128}[algo] != len(hexd):
             continue
@@ -55,20 +59,48 @@ def key_file(entry, keys_dir=None):
     return (Path(keys_dir or _lists.KEYS_DIR) / keys["file"]) if keys else None
 
 
+def split_clearsigned(text):
+    """(signed text, armored signature) from a clearsigned file (-----BEGIN PGP SIGNED
+    MESSAGE-----), as the OpenPGP standard defines the signed text: dash-escaping removed,
+    trailing spaces and tabs removed from each line, no line break after the last line.
+    Raises BadSignature if it isn't one."""
+    m = re.search(r"-----BEGIN PGP SIGNED MESSAGE-----\r?\n(.*?)\r?\n\r?\n(.*?)\r?\n"
+                  r"(-----BEGIN PGP SIGNATURE-----.*?-----END PGP SIGNATURE-----)", text, re.S)
+    if not m:
+        raise BadSignature("not a clearsigned file (no signed message and signature in it)")
+    lines = [line[2:] if line.startswith("- ") else line for line in m.group(2).splitlines()]
+    return "\n".join(line.rstrip(" \t") for line in lines), m.group(3) + "\n"
+
+
 def verify_signature(data, sig, entry, keys_dir=None):
     """Check that `sig` is a good signature over `data` (both files) by a key in the entry's key
-    file. Returns "ok", or "not checked: <why>" when it can't be checked here; raises
-    BadSignature when it's checked and wrong."""
+    file; sig None: `data` is clearsigned (carries its signature inside). Returns "ok", or
+    "not checked: <why>" when it can't be checked here; raises BadSignature when it's checked
+    and wrong."""
     keyring = key_file(entry, keys_dir)
     if keyring is None or not keyring.is_file():
         return f"{NOT_CHECKED}: the list has no signing key for {entry.get('name', 'this entry')}"
+    if sig is None:
+        text, armored = split_clearsigned(Path(data).read_text(encoding="utf-8", errors="replace"))
+        with tempfile.TemporaryDirectory() as tmp:
+            body, detached = Path(tmp) / Path(data).name, Path(tmp) / "signature.asc"
+            body.write_text(text, encoding="utf-8")
+            detached.write_text(armored, encoding="utf-8")
+            return verify_signature(body, detached, entry, keys_dir)
     sqv = _programs.find_program("sqv")
     if sqv:
         r = subprocess.run([sqv, "--keyring", str(keyring)] + _sqv_args(sqv, sig, data),
                            capture_output=True, text=True, env=_programs.child_env())
         if r.returncode == 0:
             return "ok"
-        raise BadSignature(f"bad signature on {Path(data).name}: {(r.stderr or r.stdout).strip()[-300:]}")
+        if not OUTDATED.search(r.stderr + r.stdout):
+            raise BadSignature(f"bad signature on {Path(data).name}: {(r.stderr or r.stdout).strip()[-300:]}")
+        # sqv refuses signatures in formats it no longer trusts (version 3 signatures, SHA-1 key
+        # bindings) whatever they say; gpg still checks them, so it does, and the result says so
+        gpg = _programs.find_program("gpg")
+        if not gpg:
+            return f"{NOT_CHECKED}: signed in an old format sqv refuses (install gpg to check it)"
+        return _verify_gpg(gpg, keyring, data, sig, entry) + " (by gpg: an old signature format sqv refuses)"
     gpg = _programs.find_program("gpg")
     if gpg:
         return _verify_gpg(gpg, keyring, data, sig, entry)

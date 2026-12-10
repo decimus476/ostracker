@@ -116,6 +116,35 @@ class Signatures(unittest.TestCase):
         with only("gpg"), self.assertRaises(T.BadSignature):
             T.verify_signature(self.data, self.sig, entry, keys_dir=self.keys)
 
+    def test_clearsigned(self):
+        # Lines starting with a dash and lines with trailing spaces are where the OpenPGP rules
+        # for the signed text matter
+        text = "# SHA256 checksums  \n-dash line\n" + "ab" * 32 + "  test.iso\n"
+        signed = self.tmp / "CHECKSUM"
+        signed.write_bytes(gpg(self.home_project, "--clearsign", data=text.encode()).stdout)
+        changed = self.tmp / "CHECKSUM.changed"
+        changed.write_text(signed.read_text().replace("test.iso", "evil.iso"))
+        for _ in self.each_checker():
+            self.assertEqual(T.verify_signature(signed, None, self.entry(), keys_dir=self.keys), "ok")
+            with self.assertRaises(T.BadSignature):
+                T.verify_signature(changed, None, self.entry(), keys_dir=self.keys)
+        with self.assertRaises(T.BadSignature):
+            T.verify_signature(self.data, None, self.entry(), keys_dir=self.keys)      # not clearsigned
+
+    def test_old_format_sqv_refuses_goes_to_gpg(self):
+        # A stand-in sqv that refuses every signature for its format, as the real one does
+        # openSUSE's version 3 signatures
+        fake = self.tmp / "sqv"
+        fake.write_text("#!/bin/sh\necho 'Error: Policy rejected packet type' >&2\nexit 1\n")
+        fake.chmod(0o755)
+        real = PROGRAMS.find_program
+        with mock.patch.object(PROGRAMS, "find_program", lambda n: str(fake) if n == "sqv" else real(n)):
+            self.assertEqual(self.check(self.data, self.sig), "ok (by gpg: an old signature format sqv refuses)")
+            with self.assertRaises(T.BadSignature):
+                self.check(self.changed, self.sig)                                   # still checked
+        with mock.patch.object(PROGRAMS, "find_program", lambda n: str(fake) if n == "sqv" else None):
+            self.assertTrue(self.check(self.data, self.sig).startswith("not checked"))
+
     def test_no_checker_installed(self):
         with only("nothing"):
             self.assertTrue(self.check(self.data, self.sig).startswith("not checked"))

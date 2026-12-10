@@ -10,8 +10,9 @@ so a fetcher only reads the listings it needs. Files are kept only when they mat
 entry's editions (sorting.edition_of).
 
 Sources:
-    mirror     folders on a download server: a folder per version, files and a checksum file in
-               folders below it (Debian, FreeBSD...)
+    mirror     a download server's listings or a download page: versions from folder names
+               (Debian, FreeBSD...), file names (Tumbleweed, LMDE...) or page links (Manjaro...);
+               a checksum file per folder or per image
     archlinux  Arch's release feed (JSON): one ISO a month, signed by a release engineer
     fedora     Fedora's releases.json: every image of every current release, with its SHA-256
 """
@@ -58,6 +59,8 @@ def listing(url):
     names = []
     for href in re.findall(r'href="([^"]+)"', text):
         href = urllib.parse.unquote(href.split("?", 1)[0])
+        while href.startswith("./"):              # some servers write ./name (openSUSE)
+            href = href[2:]
         if not href or href.startswith(("/", "#", "..", ".")) or ":" in href.split("/", 1)[0]:
             continue
         if href.count("/") > 1 or (href.count("/") == 1 and not href.endswith("/")):
@@ -73,66 +76,195 @@ def _src_cpu(entry, cpu):
 
 
 # --------------------------------------------------------------------------
-# mirror: version folders on a download server
-#   "versions":   [{"index": "https://.../", "match": "^(\\d+\\.\\d+\\.\\d+)/$"}, ...]
-#   "line":       pattern for the line in a version ("^(\\d+)"); default: the whole version
-#   "folders":    ["{index}{version}/{cpu}/iso-cd/", ...]   where the files are
+# mirror: a download server's folders, or a download page
+#   "versions":   where versions are found, a list of
+#                 {"index": "https://.../", "match": "^(\\d+\\.\\d+)/$", "from": "folders"}
+#                 "from" is "folders" (the default: version folders in a listing), "files"
+#                 (files in a listing, the version in their names: every version in one folder)
+#                 or "links" (links on a web page, matched against the whole address). The
+#                 (group) in "match" is the version; "match" may use {cpu}.
+#   "line":       pattern for the release line in a version ("^(\\d+)\\."); without one, every
+#                 version is in one line named after the channel ("stable", "rolling"), so a new
+#                 version moves the one before it to the archive
+#   "folders":    for "folders": where the files are, ["{index}{version}/{cpu}/iso-cd/", ...]
 #   "files":      optional pattern every file must match ("-{cpu}-")
-#   "checksums":  the checksum file's name in each folder ("SHA256SUMS")
-#   "signature":  its signature's name ("SHA256SUMS.sign"), if the project signs it
+#   "checksums":  the checksum file: one per folder ("SHA256SUMS") or one per file
+#                 ("{file}.sha256"); or a list to try in order (["{file}.sha512", "{file}.sha256"],
+#                 with "signature" a list in the same order)
+#   "signature":  its signature ("SHA256SUMS.sign", "{file}.sha256.asc"), if signed
+#   "signs":      what the signature covers: "checksums" (the default) or "file" (the image);
+#                 "inline" (and no "signature"): the checksum file is clearsigned
 # --------------------------------------------------------------------------
+def _match(spec_v, entry, want):
+    """[(compiled pattern, cpu or None)] for a versions item: one per CPU type when it uses {cpu}."""
+    if "{cpu}" not in spec_v["match"]:
+        return [(re.compile(spec_v["match"]), None)]
+    return [(re.compile(_fill(spec_v["match"], regex=True, cpu=_src_cpu(entry, c))), c)
+            for c in want.cpus if _src_cpu(entry, c)]
+
+
+def page_links(url):
+    """Every link on a web page that uses the page's own scheme (https: the list allows no other),
+    as a whole address, in order."""
+    text = _net.get_text(url)
+    scheme = url.split(":", 1)[0] + "://"
+    out = []
+    for href in re.findall(r'href="([^"]+)"', text):
+        link = urllib.parse.urljoin(url, href.replace("&amp;", "&"))
+        if link.startswith(scheme) and link not in out:
+            out.append(link)
+    return out
+
+
+def _cpu_of(entry, name, cpu, want):
+    """The CPU type a file is for: the one its pattern named, else the one whose source name is in
+    the file name, else the entry's only CPU type. None if it isn't one that's wanted."""
+    if cpu:
+        return cpu
+    named = [c for c in want.cpus if _src_cpu(entry, c)
+             and re.search(r"(?<![a-z0-9])" + re.escape(_src_cpu(entry, c)) + r"(?![a-z0-9])", name, re.I)]
+    if named:
+        return named[0]
+    only = list(entry.get("cpu", {}))
+    return only[0] if len(only) == 1 and only[0] in want.cpus else None
+
+
 def fetch_mirror(eid, entry, channel, spec, want):
-    versions = {}                               # version -> index it was found in
+    found = {}                     # version -> (index, None) for folders, (index, [(url, cpu)]) for files
     for v in spec["versions"]:
-        for name in listing(v["index"]):
-            m = re.match(v["match"], name)
-            if m:
-                versions[m.group(1)] = v["index"]
+        how = v.get("from", "folders")
+        names = page_links(v["index"]) if how == "links" else listing(v["index"])
+        for pattern, cpu in _match(v, entry, want):
+            for name in names:
+                m = pattern.search(name) if how == "links" else pattern.match(name)
+                if not m:
+                    continue
+                if how == "folders":
+                    found[m.group(1)] = (v["index"], None)
+                else:
+                    url = name if how == "links" else v["index"] + name
+                    found.setdefault(m.group(1), (v["index"], []))[1].append((url, cpu))
     lines = {}
-    for version in versions:
-        m = re.match(spec.get("line", "(.*)"), version)
-        if m:
-            lines.setdefault(m.group(1), []).append(version)
+    for version in found:
+        if "line" in spec:
+            m = re.match(spec["line"], version)
+            if not m:
+                continue
+            line = m.group(1)
+        else:
+            line = channel
+        lines.setdefault(line, []).append(version)
     out = []
     for line, vs in sorted(lines.items(), key=lambda kv: version_key(kv[0]), reverse=True):
         vs.sort(key=version_key, reverse=True)
         if not want.supported(line, vs[0]):
             continue
-        for version in vs[:2]:                  # the newest may be a folder still being filled
-            assets = _mirror_assets(entry, spec, versions[version], version, want)
-            if assets:
-                out.append(_model.Release(version, version, assets, line=line, channel=channel))
-                break
+        # The newest version with files; an edition it doesn't have (a folder still being
+        # filled, or a respin of one image: Ubuntu 24.04.5.1) comes from the version before
+        release = None
+        for version in vs[:2]:
+            index, files = found[version]
+            if files is None:
+                assets = _folder_assets(entry, spec, index, version, want)
+            else:
+                assets = _file_assets(entry, spec, version, files, want)
+            if not assets:
+                continue
+            if release is None:
+                release = _model.Release(version, version, assets, line=line, channel=channel)
+                continue
+            have = {(a.edition, a.cpu) for a in release.assets}
+            for a in assets:
+                if (a.edition, a.cpu) not in have:
+                    a.version = version
+                    release.assets.append(a)
+        if release:
+            out.append(release)
     return out
 
 
-def _mirror_assets(entry, spec, index, version, want):
+def _asset(entry, spec, url, cpu, vals, names):
+    """The Asset for one file, or None if it's no edition. `names`: the folder's listing, to check
+    that its checksum file and signature exist (None: a page, so not known until they're fetched)."""
+    folder, name = url.rsplit("/", 1)
+    folder += "/"
+    ed = _sorting.edition_of(entry, name)
+    if ed is None:
+        return None
+    vals = dict(vals, file=name)
+
+    def there(n):
+        return bool(n) and (names is None or n in names)
+    # "checksums" (and "signature" with it) may name several files to try, in order
+    sums_list = _listed(spec["checksums"])
+    sig_list = _listed(spec.get("signature", ""))
+    i = next((i for i, t in enumerate(sums_list) if there(_fill(t, **vals))), 0)
+    sums = _fill(sums_list[i], **vals)
+    sig = _fill(sig_list[min(i, len(sig_list) - 1)], **vals) if spec.get("signature") else ""
+    return _model.Asset(name, url, edition=ed["id"], cpu=cpu, kind=ed["kind"],
+                        checksums=folder + sums if there(sums) else "",
+                        signature=folder + sig if there(sig) else "",
+                        signs=spec.get("signs", "checksums") if sig or spec.get("signs") == "inline" else "checksums",
+                        folder=folder.rstrip("/").rsplit("/", 1)[-1])
+
+
+def _listed(value):
+    return value if isinstance(value, list) else [value]
+
+
+def _folder_assets(entry, spec, index, version, want):
     assets = []
     for cpu in want.cpus:
         src = _src_cpu(entry, cpu)
         if not src:
             continue
         vals = {"index": index, "version": version, "cpu": src}
+        files_re = _fill(spec["files"], regex=True, **vals) if spec.get("files") else ""
         for template in spec["folders"]:
             folder = _fill(template, **vals)
             names = listing(folder)
-            if not names:
-                continue
-            sums = _fill(spec["checksums"], **vals)
-            sig = _fill(spec["signature"], **vals) if spec.get("signature") else ""
-            files_re = _fill(spec["files"], regex=True, **vals) if spec.get("files") else ""
-            tag = folder.rstrip("/").rsplit("/", 1)[-1]
             for name in names:
                 if name.endswith("/") or (files_re and not re.search(files_re, name)):
                     continue
-                ed = _sorting.edition_of(entry, name)
-                if ed is None:
+                # A folder shared by every CPU type ({cpu} in neither the folder nor the files
+                # pattern): the file's own name says which it's for
+                shared = "{cpu}" not in template and "{cpu}" not in spec.get("files", "")
+                if shared and _cpu_of(entry, name, None, want) != cpu:
                     continue
-                assets.append(_model.Asset(name, folder + name, edition=ed["id"], cpu=cpu, kind=ed["kind"],
-                                           checksums=folder + sums if sums in names else "",
-                                           signature=folder + sig if sig and sig in names else "",
-                                           folder=tag))
-    return assets
+                a = _asset(entry, spec, folder + name, cpu, vals, names)
+                if a:
+                    assets.append(a)
+    return _newest_each(assets)
+
+
+def _newest_each(assets):
+    """One file per edition and CPU type: when a folder holds several builds of one (Rocky's
+    boot image rebuilt a week later), the newest by the numbers in its name. Each URL once."""
+    best = {}
+    for a in assets:
+        k = (a.edition, a.cpu)
+        if k not in best or version_key(a.name) > version_key(best[k].name):
+            best[k] = a
+    return [a for a in assets if best[(a.edition, a.cpu)] is a]
+
+
+def _file_assets(entry, spec, version, files, want):
+    assets = []
+    listings = {}
+    for url, cpu in files:
+        cpu = _cpu_of(entry, url.rsplit("/", 1)[-1], cpu, want)
+        if cpu is None:
+            continue
+        folder = url.rsplit("/", 1)[0] + "/"
+        vals = {"index": folder, "version": version, "cpu": _src_cpu(entry, cpu) or ""}
+        if spec.get("files") and not re.search(_fill(spec["files"], regex=True, **vals), url.rsplit("/", 1)[-1]):
+            continue
+        if folder not in listings:          # to check the checksum files exist (a page: can't)
+            listings[folder] = None if spec["versions"][0].get("from") == "links" else listing(folder)
+        a = _asset(entry, spec, url, cpu, vals, listings[folder])
+        if a and all(a.url != b.url for b in assets):
+            assets.append(a)
+    return _newest_each(assets)
 
 
 # --------------------------------------------------------------------------
@@ -210,7 +342,7 @@ FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetc
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
-    "mirror": ({"versions", "folders", "checksums"}, {"line", "files", "signature"}),
+    "mirror": ({"versions", "checksums"}, {"line", "folders", "files", "signature", "signs"}),
     "archlinux": ({"feed", "mirror"}, set()),
     "fedora": ({"feed"}, set()),
 }
@@ -230,20 +362,33 @@ def check_spec(where, spec):
         if not isinstance(spec["versions"], list) or not spec["versions"]:
             raise _lists.ListError(f"{where}: versions is a list of {{index, match}}")
         for v in spec["versions"]:
-            if not isinstance(v, dict) or set(v) != {"index", "match"}:
-                raise _lists.ListError(f"{where}: versions is a list of {{index, match}}")
+            if not isinstance(v, dict) or not {"index", "match"} <= set(v) <= {"index", "match", "from"} \
+                    or v.get("from", "folders") not in ("folders", "files", "links"):
+                raise _lists.ListError(f"{where}: versions is a list of {{index, match}} "
+                                       "(and maybe from: folders, files or links)")
             _lists._https(f"{where}: versions index", v["index"])
-            _lists._check_regex(f"{where}: versions match", v["match"])
-            if re.compile(v["match"]).groups < 1:
+            pattern = v["match"].replace("{cpu}", "cpu")
+            _lists._check_regex(f"{where}: versions match", pattern)
+            if re.compile(pattern).groups < 1:
                 raise _lists.ListError(f"{where}: versions match needs a (group) for the version")
+        hows = {v.get("from", "folders") for v in spec["versions"]}
+        if len(hows) > 1:
+            raise _lists.ListError(f"{where}: versions all come from the same kind of place")
+        if ("folders" in hows) != ("folders" in spec):
+            raise _lists.ListError(f"{where}: folders goes with versions from folders (and only with them)")
         if "line" in spec:
             _lists._check_regex(f"{where}: line", spec["line"])
-        for t in spec["folders"]:
+        if spec.get("signs", "checksums") not in ("checksums", "file", "inline"):
+            raise _lists.ListError(f"{where}: signs is checksums, file or inline")
+        if spec.get("signs") == "inline" and spec.get("signature"):
+            raise _lists.ListError(f"{where}: a signature file, or signs: inline (a clearsigned checksum file), "
+                                   "not both")
+        for t in spec.get("folders", []):
             if not isinstance(t, str) or not t.startswith(("{index}", "https://")):
                 raise _lists.ListError(f"{where}: folders start with {{index}} or https://")
-        sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64"}
+        sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64", "file": "x.iso"}
         try:
-            for t in spec["folders"] + [spec["checksums"], spec.get("signature", "")]:
+            for t in spec.get("folders", []) + _listed(spec["checksums"]) + _listed(spec.get("signature", "")):
                 _fill(t, **sample)
             if "files" in spec:
                 _check_files_regex(where, _fill(spec["files"], regex=True, **sample))

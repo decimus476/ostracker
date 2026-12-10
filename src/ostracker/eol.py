@@ -70,6 +70,8 @@ def line_filter(entry, today=None):
     state = {"accepted": False}
 
     def ok(line, version):
+        if line in _lists.CHANNELS:              # one line for a whole channel: always followed
+            return True
         known = supported(entry, line, version, today)
         good = known if known is not None else not state["accepted"]
         state["accepted"] = state["accepted"] or good
@@ -77,4 +79,4 @@ def line_filter(entry, today=None):
     return ok
 
 
-from . import appdata as _appdata, common as _common, logs as _logs, net as _net  # noqa: E402,F401  (used inside functions; imported last)
+from . import appdata as _appdata, common as _common, lists as _lists, logs as _logs, net as _net  # noqa: E402,F401  (used inside functions; imported last)
