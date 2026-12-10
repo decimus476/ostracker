@@ -211,6 +211,98 @@ class Update(unittest.TestCase):
         self.assertFalse(self.folder.exists())
 
 
+    # verify, trim, delete: on what two updates left (13.8.0 current, 13.7.0 archived)
+
+    def two_versions(self):
+        self.update()
+        self.publish("13.8.0")
+        self.update()
+
+    def states(self):
+        return {c.path: c.state for c in T.verify_folder(self.folder)}
+
+    def test_verify(self):
+        self.two_versions()
+        self.assertEqual(self.states(), {
+            "13/debian-13.8.0-amd64-netinst.iso": "ok",
+            "13/_archive/13.7.0/debian-13.7.0-amd64-netinst.iso": "ok",
+            "13/_archive/13.7.0/SHA256SUMS": "ok",
+            "13/_archive/13.7.0/SHA256SUMS.sign": "ok"})
+        (self.folder / "13" / "debian-13.8.0-amd64-netinst.iso").write_bytes(b"damaged")
+        (self.folder / "13" / "_archive" / "13.7.0" / "debian-13.7.0-amd64-netinst.iso").unlink()
+        (self.folder / "13" / "_archive" / "13.7.0" / "stray.txt").write_text("?")
+        states = self.states()
+        self.assertEqual(states["13/debian-13.8.0-amd64-netinst.iso"], "changed")
+        self.assertEqual(states["13/_archive/13.7.0/debian-13.7.0-amd64-netinst.iso"], "missing")
+        self.assertEqual(states["13/_archive/13.7.0/stray.txt"], "no checksum")
+
+    def test_entry_folders(self):
+        self.two_versions()
+        (self.root / "linux" / "not-an-entry").mkdir()
+        self.assertEqual([(k, e) for k, e, _ in T.entry_folders(self.root, self.settings)], [("linux", "debian")])
+
+    def test_trim(self):
+        self.two_versions()
+        self.assertEqual(T.trim_folder("debian", self.folder, self.settings), [])      # no keep count: keep all
+        self.assertEqual(T.lines_without_keep("debian", self.folder, self.settings), ["13"])
+        self.settings["keep"]["debian/13"] = 0
+        (gone,) = T.trim_folder("debian", self.folder, self.settings, dry_run=True)
+        self.assertEqual(gone[:2], ("13", "13.7.0"))
+        self.assertTrue((self.folder / "13" / "_archive" / "13.7.0").is_dir())          # dry run
+        T.trim_folder("debian", self.folder, self.settings)
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+        self.assertTrue((self.folder / "13" / "debian-13.8.0-amd64-netinst.iso").is_file())
+
+    def cli(self, *args):
+        T.save_settings(self.settings)
+        with mock.patch.object(sys, "stdin") as stdin:
+            stdin.isatty.return_value = False
+            try:
+                return T.main(list(args))
+            except SystemExit as e:
+                return e.code
+
+    def test_delete_command(self):
+        self.two_versions()
+        old = "13/_archive/13.7.0/debian-13.7.0-amd64-netinst.iso"
+        self.assertEqual(self.cli("delete", "debian"), 0)                               # only lists
+        self.assertTrue((self.folder / old).is_file())
+        self.assertIn("--yes", self.cli("delete", "debian", old))                       # no keyboard: not without --yes
+        self.assertEqual(self.cli("delete", "debian", old, "--yes"), 0)
+        self.assertFalse((self.folder / old).exists())
+        self.assertIn("Not one of its files", self.cli("delete", "debian", "../../x", "--yes"))
+        self.assertEqual(self.cli("delete", "debian", "--all", "--yes"), 0)
+        self.assertEqual(T.entry_folders(self.root, self.settings), [])
+
+    def test_deleted_current_file_comes_back(self):
+        self.update()
+        current = "13/debian-13.7.0-amd64-netinst.iso"
+        T.delete_file(self.root, self.folder, current)
+        self.assertFalse((self.folder / "13" / "SHA256SUMS").exists())      # went with the line's last file
+        p, (o,) = self.update()
+        self.assertEqual([n for n, _ in o.downloaded], ["debian-13.7.0-amd64-netinst.iso"])
+        self.assertEqual(self.states(), {current: "ok"})
+
+    def test_verify_and_trim_commands(self):
+        self.two_versions()
+        self.assertEqual(self.cli("verify"), 0)
+        (self.folder / "13" / "debian-13.8.0-amd64-netinst.iso").write_bytes(b"damaged")
+        self.assertEqual(self.cli("verify", "debian"), 1)
+        self.assertEqual(self.cli("trim", "--dry-run"), 0)
+        self.assertTrue((self.folder / "13" / "_archive").exists())
+        self.settings["keep"]["debian/13"] = 0
+        self.assertEqual(self.cli("trim"), 0)
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+        self.assertIn("No downloaded files", self.cli("verify", "fedora"))
+
+    def test_update_reports_what_the_keep_count_removed(self):
+        self.settings["keep"]["debian/13"] = 0
+        self.update()
+        self.publish("13.8.0")
+        p, (o,) = self.update()
+        self.assertIn("removed old version(s) 13.7.0", o.note)
+
+
 class Quiet:
     """Stands in for the progress bars."""
     def __init__(self, sizes):

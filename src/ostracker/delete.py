@@ -145,7 +145,16 @@ def _delete(folder, manifest, f):
         st = _manifest.channel_state(manifest, f.channel)
         st["files"].pop(f.path, None)
         _files._remove(p)
-        manifest[f.channel] = st
+        if st["files"]:
+            manifest[f.channel] = st
+        else:
+            # The line's last file: the checksum files and signatures saved beside it go too,
+            # and so does the line's record (the next update starts it afresh)
+            for name in st.get("sidecars") or {}:
+                side = folder / f.channel / name
+                if side.is_file() and _inside(folder, side):
+                    side.unlink()
+            manifest.pop(f.channel, None)
         _remove_empty(folder, p.parent)
     _logs.LOG.info(f"deleted by hand: {p} ({_files.human(f.size)})")
 

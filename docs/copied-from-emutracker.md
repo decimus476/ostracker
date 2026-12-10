@@ -19,10 +19,10 @@ same change there or open an issue in that repository.
 | `appdata.py` | `appdata.py` | Names; the pre-1.7.0 folder migration removed; `gui.json` lookups became `settings.json` (`settings_value`, `settings_folder`). |
 | `tokens.py` | `tokens.py` | Names, `OSTRACKER_GITHUB_TOKEN`; asking for a token at the keyboard (`ask_for_github_token`) not copied: it depended on `selection.py`. |
 | `lock.py` | `lock.py` | `.ostracker.lock` and messages. |
-| `files.py` | `files.py` | No unpacking space; archiving goes into `_archive/<version>/` folders (`archive_file`, `archived_versions`) instead of `_archive/<version>__<file>`, so `prune_archive` keeps whole versions; the keep count is passed in (`None` = keep all); `trim_archives` and `show_usage` not copied yet. |
+| `files.py` | `files.py` | No unpacking space; archiving goes into `_archive/<version>/` folders (`archive_file`, `archived_versions`) instead of `_archive/<version>__<file>`, so `prune_archive` keeps whole versions (and doesn't print: callers report what it removed); the keep count is passed in (`None` = keep all); `trim_archives` and `show_usage` not copied (`collection.py` does trimming). |
 | `download.py` | `download.py` | Archive tests (`test_archive`, 7-Zip, py7zr) removed; the progress example and messages. |
 | `manifest.py` | `manifest.py` | Keyed by release line (`"13"`, `"rolling"`) instead of channel; old manifest formats and Emu Tracker's OS folder layouts removed. |
-| `delete.py` | `delete.py` | Lists files by release line and walks the `_archive/<version>/` folders; unpacked folders removed. |
+| `delete.py` | `delete.py` | Lists files by release line and walks the `_archive/<version>/` folders; deleting a line's last current file also removes its checksum files and its manifest record; unpacked folders removed. |
 | `tracker.py` | `tracker.py` | Same idea (a live index of every module's names), but the list of owners is built automatically when it loads, and the standard library isn't reachable through it. |
 
 ## Tests (`tests/`)
@@ -38,9 +38,9 @@ same change there or open an issue in that repository.
 
 - **Written new for OS Tracker** (Emu Tracker's versions are built around emulators; the ideas
   carried over, the code didn't): `lists.py`, `keys.py`, `sorting.py`, `sources.py`, `eol.py`,
-  `checks.py`, `settings.py`, `folders.py`, `process.py`, `cli.py`, and the tests
+  `checks.py`, `settings.py`, `folders.py`, `process.py`, `collection.py`, `cli.py`, and the tests
   `test_update.py`, `test_lists.py`, `test_signatures.py`.
-- **Still to write for 0.1.0:** `verify`, `trim`, the list health check and
-  `scripts/list_health.py`, `scripts/format_list.py`.
+- **Still to write for 0.1.0:** the list health check (`scripts/list_health.py`) and
+  `scripts/format_list.py`.
 - **Copied at 0.3.0:** the desktop app (`app/`), packaging, the release script and the CI
   workflow, from whatever Emu Tracker's version is then.

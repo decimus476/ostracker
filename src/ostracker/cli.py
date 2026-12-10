@@ -11,8 +11,12 @@
     frequency ID every|weekly|monthly|quarterly     how often a rolling build is downloaded
     explain [ID ...]                   what an update would download, without downloading
     update [ID ...] [--dry-run]        download what's new for followed entries
+    verify [ID ...]                    check every downloaded file against its recorded checksum
+    trim [ID ...] [--dry-run]          apply the keep counts to the old versions now
+    delete ID [PATH ...] [--all]       list an entry's files, or delete some or all of them
 """
 import argparse
+import contextlib
 import sys
 
 
@@ -222,6 +226,120 @@ def cmd_update(args, settings):
     return 1 if failed else 0
 
 
+def _on_disk(args, settings):
+    """(root, [(kind, id, folder, name)]) for the entry folders named (all if none)."""
+    try:
+        root = _folders.main_folder(settings, getattr(args, "dir", None))
+    except _folders.NoFolder as e:
+        sys.exit(str(e))
+    entries, _ = _lists.load()
+    found = _collection.entry_folders(root, settings)
+    if args.ids:
+        unknown = [i for i in args.ids if i not in {eid for _, eid, _ in found}]
+        if unknown:
+            sys.exit(f"No downloaded files for: {', '.join(unknown)}")
+        found = [f for f in found if f[1] in args.ids]
+    return root, [(kind, eid, folder, entries.get(eid, {}).get("name", eid)) for kind, eid, folder in found]
+
+
+def cmd_verify(args, settings):
+    root, found = _on_disk(args, settings)
+    if not found:
+        print("Nothing downloaded yet.")
+        return 0
+    totals = {}
+    for _kind, eid, folder, name in found:
+        print(f"\n{name} ({eid})")
+
+        def each(c):
+            if c.state != _collection.OK or args.all:
+                print(f"  {c.state.upper():<11} {c.path}")
+        checks = _collection.verify_folder(folder, each)
+        for c in checks:
+            totals[c.state] = totals.get(c.state, 0) + 1
+        good = sum(c.state == _collection.OK for c in checks)
+        print(f"  {good} of {len(checks)} file(s) ok")
+    print("\nIn all: " + ", ".join(f"{n} {state}" for state, n in sorted(totals.items())))
+    bad = totals.get(_collection.CHANGED, 0) + totals.get(_collection.MISSING, 0)
+    if bad:
+        print("CHANGED = not the file that was downloaded (damaged, or replaced). MISSING = recorded but gone.\n"
+              "To get a current file again, delete it (ostracker delete ID PATH) and run ostracker update.")
+    return 1 if bad else 0
+
+
+def cmd_trim(args, settings):
+    root, found = _on_disk(args, settings)
+    total = 0
+    unset = []
+    try:
+        with (contextlib.nullcontext() if args.dry_run else _lock.COLLECTION_LOCK.hold(root)):
+            for _kind, eid, folder, name in found:
+                gone = _collection.trim_folder(eid, folder, settings, dry_run=args.dry_run)
+                for line, version, size in gone:
+                    verb = "would remove" if args.dry_run else "removed"
+                    print(f"{name} {line}: {verb} {version} ({_files.human(size)})")
+                    total += size
+                unset += [f"{eid}/{line}" for line in _collection.lines_without_keep(eid, folder, settings)]
+    except _lock.FolderBusy as err:
+        sys.exit(str(err))
+    print(("Would free " if args.dry_run else "Freed ") + _files.human(total) if total else "Nothing to remove.")
+    if unset:
+        print("No keep count set (every old version is kept): " + ", ".join(unset)
+              + "\nSet one with e.g.  ostracker keep " + unset[0] + " 2")
+    return 0
+
+
+def cmd_delete(args, settings):
+    root, found = _on_disk(argparse.Namespace(ids=[args.id], dir=args.dir), settings)
+    (_kind, eid, folder, name), = found
+    listing = _delete.stored_files(folder)
+    if not args.paths and not args.all:
+        for line, files in listing.current:
+            print(f"\n{line}: current")
+            for f in files:
+                print(f"  {f.path}  ({_files.human(f.size)})")
+        for version, files in listing.older:
+            print(f"\n{version}: archived")
+            for f in files:
+                print(f"  {f.path}  ({_files.human(f.size)})")
+        print(f"\n{name}: {len(listing.files)} file(s), {_files.human(listing.size)}."
+              f"\nDelete one:  ostracker delete {eid} PATH     everything:  ostracker delete {eid} --all")
+        return 0
+    if args.all and args.paths:
+        sys.exit("Give file paths or --all, not both.")
+    if args.all:
+        picked = listing.files
+        if not picked:
+            print(f"{name} has no files to delete.")
+            return 0
+        what = f"all {len(picked)} file(s) of {name} ({_files.human(listing.size)})"
+    else:
+        picked = [_delete.find(folder, p) for p in args.paths]
+        missing = [p for p, f in zip(args.paths, picked) if f is None]
+        if missing:
+            sys.exit("Not one of its files: " + ", ".join(missing) + f"  (see: ostracker delete {eid})")
+        what = f"{len(picked)} file(s) ({_files.human(sum(f.size for f in picked))})"
+    if not args.yes:
+        if not sys.stdin.isatty():
+            sys.exit("Add --yes to delete without being asked (there's no keyboard to ask on).")
+        if input(f"Delete {what}? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Nothing deleted.")
+            return 0
+    try:
+        if args.all:
+            _delete.delete_all(root, folder)
+        else:
+            for p in args.paths:
+                _delete.delete_file(root, folder, p)
+    except _lock.FolderBusy as err:
+        sys.exit(str(err))
+    print(f"Deleted {what}.")
+    if eid in settings["follow"] and any(not f.archived for f in picked):
+        print(f"You still follow {name}, so the next update downloads its current files again"
+              f" (ostracker unfollow {eid} to stop that).")
+    return 0
+
+
 def main(argv=None):
     _net_prefer_ipv4()
     ap = argparse.ArgumentParser(prog="ostracker", description="Downloads operating system images "
@@ -254,11 +372,26 @@ def main(argv=None):
     s.add_argument("--dry-run", action="store_true", help="only say what would be done")
     s.add_argument("--dir", help="the main download folder for this run")
     s.add_argument("--no-progress", action="store_true", help="no progress bars (for logs)")
+    s = sub.add_parser("verify", help="check every downloaded file against its recorded checksum")
+    s.add_argument("ids", nargs="*", metavar="ID")
+    s.add_argument("--all", action="store_true", help="list the good files too")
+    s.add_argument("--dir", help="the main download folder for this run")
+    s = sub.add_parser("trim", help="apply the keep counts to the old versions now")
+    s.add_argument("ids", nargs="*", metavar="ID")
+    s.add_argument("--dry-run", action="store_true", help="only say what would be removed")
+    s.add_argument("--dir", help="the main download folder for this run")
+    s = sub.add_parser("delete", help="list an entry's files, or delete some or all of them")
+    s.add_argument("id")
+    s.add_argument("paths", nargs="*", metavar="PATH", help="as the listing shows them")
+    s.add_argument("--all", action="store_true", help="every file of the entry, old versions too")
+    s.add_argument("--yes", action="store_true", help="don't ask first")
+    s.add_argument("--dir", help="the main download folder for this run")
     args = ap.parse_args(argv)
     settings = _settings.load_settings()
     handler = {"folder": cmd_folder, "cpu": cmd_cpu, "list": cmd_list, "follow": cmd_follow,
                "unfollow": cmd_unfollow, "keep": cmd_keep, "frequency": cmd_frequency,
-               "explain": cmd_explain, "update": cmd_update}[args.command]
+               "explain": cmd_explain, "update": cmd_update, "verify": cmd_verify, "trim": cmd_trim,
+               "delete": cmd_delete}[args.command]
     return handler(args, settings)
 
 
@@ -278,6 +411,6 @@ def _net_prefer_ipv4():
         socket.getaddrinfo = ipv4_first
 
 
-from . import (download as _download, eol as _eol, files as _files, folders as _folders,  # noqa: E402,F401
+from . import (collection as _collection, delete as _delete, download as _download, eol as _eol, files as _files, folders as _folders,  # noqa: E402,F401
                lists as _lists, lock as _lock, logs as _logs, process as _process, settings as _settings,
                tokens as _tokens)

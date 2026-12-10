@@ -268,7 +268,10 @@ def _apply_keep(p, settings, line, out):
         if _files.archived_versions(arch):
             out.note = (out.note + "; " if out.note else "") + "no keep count set (keeping every old version)"
         return
-    _files.prune_archive(arch, keep)
+    gone = _files.prune_archive(arch, keep)
+    if gone:
+        out.note = ((out.note + "; " if out.note else "")
+                    + f"removed old version(s) {', '.join(v for v, _ in gone)} (keeping the last {keep})")
 
 
 def _retire_line(p, line, dry_run):

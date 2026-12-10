@@ -32,6 +32,7 @@ is an error.
     settings   settings.json: what you follow and how
     folders    the folder layout: <main folder>/<kind>/<entry>/<line>/
     process    plan() and run(): updating one entry
+    collection verify and trim: looking after what's been downloaded
     cli        the command line: main()
 """
 import importlib
@@ -41,7 +42,7 @@ import types
 
 MODULES = ("common", "logs", "model", "net", "programs", "appdata", "tokens", "lock", "files",
            "download", "manifest", "delete", "keys", "lists", "sorting", "sources", "eol", "checks", "settings", "folders",
-           "process", "cli")
+           "process", "collection", "cli")
 
 
 def _owned(module):

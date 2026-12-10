@@ -215,7 +215,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Channels, release lines, keep counts, rolling frequency, EOL from endoflife.date
 - [x] `settings.json` and the subcommands (folder, cpu, list, follow, unfollow, keep,
       frequency, explain, update)
-- [ ] `verify`, `trim`, `delete` on the new layout
+- [x] `verify`, `trim`, `delete` on the new layout
 - [ ] List health script and weekly workflow
 - [ ] Runs from source (`python3 ostracker.py`) and with the Nix flake
 - [ ] README

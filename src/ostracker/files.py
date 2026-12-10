@@ -160,7 +160,6 @@ def prune_archive(arch, keep=None, dry_run=False):
     for p in old:
         _remove(p)
         _logs.LOG.info(f"removed archived version {p} (keeping the last {keep})")
-        print(f"    (removed archived version {p.name}: keeping the last {keep})")
     if arch.is_dir() and not any(arch.iterdir()):
         arch.rmdir()
     return gone

@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 The OS Tracker authors
+"""Looking after what's been downloaded.
+
+    entry_folders(root, settings)          every entry folder on disk: [(kind, id, folder)]
+    verify_folder(folder)                  is every file still what was downloaded? [Check]
+    trim_folder(eid, folder, settings)     apply the keep counts to every release line's archive
+
+Verify reads; it changes nothing and doesn't take the collection lock. Its checksums come from
+what was recorded at download time: manifest.json for the current files, and the
+checksums.sha256 in each _archive/<version>/ folder for older ones (the same lists
+`sha256sum -c` reads). Trim deletes, so it runs inside the lock.
+"""
+from dataclasses import dataclass
+from pathlib import Path
+
+OK, CHANGED, MISSING, UNKNOWN = "ok", "changed", "missing", "no checksum"
+
+
+@dataclass
+class Check:
+    path: str            # from the entry's folder: 13/debian-13.8.0-amd64-netinst.iso
+    state: str           # OK, CHANGED, MISSING or UNKNOWN
+    size: int = 0
+
+
+def entry_folders(root, settings):
+    """[(kind, entry id, folder)] for every entry folder there is, whether the entry is still
+    followed or still in the list or not: an entry folder is one holding a manifest.json or an
+    _archive folder."""
+    out = []
+    for kind in _lists.KINDS:
+        base = _folders.kind_folder(root, settings, kind)
+        if not base.is_dir():
+            continue
+        for folder in sorted(p for p in base.iterdir() if p.is_dir() and not p.is_symlink()):
+            if (folder / "manifest.json").is_file() or _delete.archive_folders(folder):
+                out.append((kind, folder.name, folder))
+    return out
+
+
+def _check(folder, path, expected):
+    p = folder / path
+    if not p.is_file() or p.is_symlink():
+        return Check(path, MISSING)
+    size = p.stat().st_size
+    if not expected:
+        return Check(path, UNKNOWN, size)
+    return Check(path, OK if _download.sha256_of(p) == expected.lower() else CHANGED, size)
+
+
+def verify_folder(folder, each=None):
+    """Check every file OS Tracker keeps in an entry's folder against the checksum recorded
+    when it was downloaded. `each(check)` is called after each file (for progress).
+    Returns [Check]."""
+    folder = Path(folder)
+    out = []
+
+    def add(c):
+        out.append(c)
+        if each:
+            each(c)
+
+    manifest = _manifest.load_manifest(folder)
+    listed = _files.read_sums(folder)            # checksums.sha256: also covers older setups
+    for line in sorted(manifest, key=_delete._line_order):
+        for rp, rec in sorted(_manifest.channel_state(manifest, line)["files"].items()):
+            add(_check(folder, rp, rec.get("sha256") or listed.get(rp)))
+    for arch in _delete.archive_folders(folder):
+        for vdir in sorted(_files.archived_versions(arch)):
+            sums = _files.read_sums(vdir)
+            names = {p.name for p in vdir.iterdir() if p.is_file() and p.name != _files.ARCHIVE_SUMS}
+            for name in sorted(names | set(sums)):
+                add(_check(folder, (vdir / name).relative_to(folder).as_posix(), sums.get(name)))
+    return out
+
+
+def trim_folder(eid, folder, settings, dry_run=False):
+    """Apply the keep counts (settings.json "keep", per "<entry>/<line>") to each release
+    line's _archive in an entry's folder. A line without a keep count keeps everything.
+    Returns [(line, version, bytes)] removed (with dry_run: that would be)."""
+    folder = Path(folder)
+    out = []
+    for arch in _delete.archive_folders(folder):
+        line = arch.parent.relative_to(folder).as_posix()
+        keep = settings["keep"].get(f"{eid}/{line}")
+        for version, size in _files.prune_archive(arch, keep, dry_run):
+            out.append((line, version, size))
+    return out
+
+
+def lines_without_keep(eid, folder, settings):
+    """Release lines with old versions but no keep count (they keep everything)."""
+    folder = Path(folder)
+    return [arch.parent.relative_to(folder).as_posix() for arch in _delete.archive_folders(folder)
+            if _files.archived_versions(arch)
+            and f"{eid}/{arch.parent.relative_to(folder).as_posix()}" not in settings["keep"]]
+
+
+from . import (delete as _delete, download as _download, files as _files, folders as _folders,  # noqa: E402,F401
+               lists as _lists, manifest as _manifest)  # (used inside functions; imported last)
