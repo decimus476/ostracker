@@ -27,6 +27,7 @@ maintainer (a fix there is a separate job in that repository).
 | Path | What it is |
 |---|---|
 | `ostracker.py` | Launch file: puts `src/` on the path and starts `ostracker.cli.main`. |
+| `flake.nix`, `packaging/nix/package.nix` | Nix: `nix build` (runs the tests, installs to `share/ostracker`, `bin/ostracker` with sqv, gpg, signify and openssl on its PATH), `nix run . -- --help`, `nix develop` (Python and the signature checkers, for running from source). The version comes from `__version__`. |
 | `src/ostracker/__init__.py` | `__version__`, the one place the version is set. |
 | `src/ostracker/tracker.py` | **The index** of the backend: every name the modules define, reachable as `T.<name>` and always live (reading `T.x` reads the owning module's `x`; setting it, or `mock.patch.object(T, "x")`, sets it there). Owners are found automatically when it loads; two modules defining the same name is an error. Standard library modules are not reachable through it: patch them on the module that uses them (`sys.modules["ostracker.download"].time`). Its docstring lists the modules. |
 | `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`, `popos`, `alpine`, `tails`, `libreelec`, `sourceforge`, `github`, `gentoo`, `redirect`, `dated`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `process` (`plan` and `run`: one entry's update), `collection` (`verify_folder`, `trim_folder`, `entry_folders`), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
@@ -46,6 +47,8 @@ maintainer (a fix there is a separate job in that repository).
 - Python 3.10 is the oldest supported version. Run the tests on it too:
   `PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.10 python -m unittest discover -s tests`
   (or with podman: `podman run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro,Z" -w /src docker.io/library/python:3.10-slim python -m unittest discover -s tests`).
+- On Nix: `nix develop -c python3 -m unittest discover -s tests` (every signature checker
+  installed, so nothing is skipped); `nix build` builds the package and runs the tests in it.
 - Try a command against the real servers: `explain` downloads nothing.
   `XDG_CONFIG_HOME=/tmp/x/cfg XDG_CACHE_HOME=/tmp/x/cache python3 ostracker.py explain debian --all`
 - A development run must use throwaway folders, so the real settings aren't touched:
@@ -150,7 +153,7 @@ maintainer (a fix there is a separate job in that repository).
   read from its `--help` (Debian 12's sqv 1.1 takes `SIG FILE`, newer ones `--signature-file SIG FILE`).
   sqv refuses some signatures for their format (openSUSE's version 3 signatures, XCP-ng's SHA-1
   key binding): those go to gpg, and the result says "ok (by gpg: ...)"; without gpg, "not
-  checked". Clearsigned files are split into text and signature (`split_clearsigned`) first.
+  checked". Clearsigned files are read whole by the checker where it can (`_verify_clearsigned`: sqv `--cleartext`, sqv 1.2+, else gpg); only an older sqv without gpg gets the text split out (`split_clearsigned`), because sqv versions disagree on its last line break (1.1 wants none, 1.5 wants one). Checksums are read only from the signed text, never from lines around it.
   **signify** (OpenBSD): the entry's `keys` is `{"signify": [key files]}`, one per release
   (`openbsd-80-base.pub`, from openbsd.org/80.html); the signature's "verify with" line names the
   key, which must be pinned. Checked with `signify-openbsd` (Debian's name), else a `signify`

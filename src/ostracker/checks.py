@@ -104,12 +104,7 @@ def verify_signature(data, sig, entry, keys_dir=None):
     if keyring is None or not keyring.is_file():
         return f"{NOT_CHECKED}: the list has no signing key for {entry.get('name', 'this entry')}"
     if sig is None:
-        text, armored = split_clearsigned(Path(data).read_text(encoding="utf-8", errors="replace"))
-        with tempfile.TemporaryDirectory() as tmp:
-            body, detached = Path(tmp) / Path(data).name, Path(tmp) / "signature.asc"
-            body.write_text(text, encoding="utf-8")
-            detached.write_text(armored, encoding="utf-8")
-            return verify_signature(body, detached, entry, keys_dir)
+        return _verify_clearsigned(data, entry, keyring, keys_dir)
     sqv = _programs.find_program("sqv")
     if sqv:
         r = subprocess.run([sqv, "--keyring", str(keyring)] + _sqv_args(sqv, sig, data),
@@ -202,17 +197,52 @@ def _verify_openssl(data, sig, entry, keys_dir=None):
 _SQV_FORM = {}
 
 
-def _sqv_args(sqv, sig, data):
-    """Newer sqv takes --signature-file SIG FILE; older ones (Debian 12's 1.1) take SIG FILE.
-    Which one is read from its --help, once per program."""
+def _sqv_help(sqv):
+    """sqv's --help text, read once per program (what it can do depends on its version)."""
     if sqv not in _SQV_FORM:
         r = subprocess.run([sqv, "--help"], capture_output=True, text=True, env=_programs.child_env())
-        _SQV_FORM[sqv] = "--signature-file" in (r.stdout + r.stderr)
-    return (["--signature-file", str(sig), str(data)] if _SQV_FORM[sqv] else [str(sig), str(data)])
+        _SQV_FORM[sqv] = r.stdout + r.stderr
+    return _SQV_FORM[sqv]
+
+
+def _sqv_args(sqv, sig, data):
+    """Newer sqv takes --signature-file SIG FILE; older ones (Debian 12's 1.1) take SIG FILE."""
+    return (["--signature-file", str(sig), str(data)] if "--signature-file" in _sqv_help(sqv) else [str(sig), str(data)])
+
+
+def _verify_clearsigned(data, entry, keyring, keys_dir=None):
+    """A clearsigned file, read whole by the checker where it can: sqv --cleartext (sqv 1.2
+    and later), else gpg. Only an older sqv without gpg gets the signed text taken out
+    (split_clearsigned) and checked as a detached signature: sqv versions disagree on whether
+    that text ends with a line break (1.1 wants none, 1.5 wants one), so it's the last resort."""
+    sqv = _programs.find_program("sqv")
+    gpg = _programs.find_program("gpg")
+    if sqv and "--cleartext" in _sqv_help(sqv):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sqv, "--keyring", str(keyring), "--output", str(Path(tmp) / "text"),
+                                "--cleartext", str(data)], capture_output=True, text=True, env=_programs.child_env())
+        if r.returncode == 0:
+            return "ok"
+        if not OUTDATED.search(r.stderr + r.stdout):
+            raise BadSignature(f"bad signature on {Path(data).name}: {(r.stderr or r.stdout).strip()[-300:]}")
+        if not gpg:
+            return f"{NOT_CHECKED}: signed in an old format sqv refuses (install gpg to check it)"
+        return _verify_gpg(gpg, keyring, data, None, entry) + " (by gpg: an old signature format sqv refuses)"
+    if gpg:
+        split_clearsigned(Path(data).read_text(encoding="utf-8", errors="replace"))   # is it one?
+        return _verify_gpg(gpg, keyring, data, None, entry)
+    text, armored = split_clearsigned(Path(data).read_text(encoding="utf-8", errors="replace"))
+    if not sqv:
+        return f"{NOT_CHECKED}: install sqv (or gpg) to check signatures"
+    with tempfile.TemporaryDirectory() as tmp:
+        body, detached = Path(tmp) / Path(data).name, Path(tmp) / "signature.asc"
+        body.write_text(text, encoding="utf-8")
+        detached.write_text(armored, encoding="utf-8")
+        return verify_signature(body, detached, entry, keys_dir)
 
 
 def _verify_gpg(gpg, keyring, data, sig, entry):
-    """gpg in a throwaway home folder holding only the entry's keys."""
+    """gpg in a throwaway home folder holding only the entry's keys (sig None: data is clearsigned)."""
     pinned = {_keys.normal(fp) for fp in entry["keys"]["fingerprints"]}
     with tempfile.TemporaryDirectory() as home:
         base = [gpg, "--batch", "--no-tty", "--homedir", home]
@@ -220,7 +250,7 @@ def _verify_gpg(gpg, keyring, data, sig, entry):
                            env=_programs.child_env())
         if r.returncode != 0:
             return f"{NOT_CHECKED}: gpg couldn't read the key file ({r.stderr.strip()[-200:]})"
-        r = subprocess.run(base + ["--status-fd", "1", "--verify", str(sig), str(data)],
+        r = subprocess.run(base + ["--status-fd", "1", "--verify"] + ([str(sig)] if sig else []) + [str(data)],
                            capture_output=True, text=True, env=_programs.child_env())
     valid = [l.split() for l in r.stdout.splitlines() if l.startswith("[GNUPG:] VALIDSIG ")]
     if r.returncode == 0 and valid and valid[0][-1].upper() in pinned:

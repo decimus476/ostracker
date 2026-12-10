@@ -177,7 +177,10 @@ def _checked_sums(p, url, sig_url, cache, tmp):
             sig = tmp / f"sig{len(cache)}"
             sig.write_bytes(fetch_small(sig_url))
             status = _checks.verify_signature(path, sig, p.entry)       # raises BadSignature
-        cache[url] = (_checks.parse_checksums(data.decode("utf-8", "replace")), status, path,
+        text = data.decode("utf-8", "replace")
+        if sig_url == INLINE:           # only what the signature covers: not lines added around it
+            text = _checks.split_clearsigned(text)[0]
+        cache[url] = (_checks.parse_checksums(text), status, path,
                       tmp / f"sig{len(cache)}" if sig_url and sig_url != INLINE else None)
     return cache[url]
 

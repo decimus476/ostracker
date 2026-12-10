@@ -81,33 +81,26 @@ class Signatures(unittest.TestCase):
         # keys.py reads the same fingerprint gpg gives
         self.assertEqual(T.fingerprints((self.keys / "project.asc").read_text()), [self.fp["project"]])
 
-    def each_checker(self):
+    def each_checker(self, test):
+        """Run test() once with each signature checker installed, as if it were the only one."""
         for name in ("sqv", "gpg"):
-            if not shutil.which(name):
-                continue
-            with self.subTest(checker=name), only(name):
-                yield name
+            if shutil.which(name):
+                with self.subTest(checker=name), only(name):
+                    test()
 
     def test_good_signature(self):
-        for _ in self.each_checker():
-            self.assertEqual(self.check(self.data, self.sig), "ok")
+        self.each_checker(lambda: self.assertEqual(self.check(self.data, self.sig), "ok"))
 
     def test_changed_file(self):
-        for _ in self.each_checker():
-            with self.assertRaises(T.BadSignature):
-                self.check(self.changed, self.sig)
+        self.each_checker(lambda: self.assertRaises(T.BadSignature, self.check, self.changed, self.sig))
 
     def test_signed_by_someone_else(self):
-        for _ in self.each_checker():
-            with self.assertRaises(T.BadSignature):
-                self.check(self.data, self.forged)
+        self.each_checker(lambda: self.assertRaises(T.BadSignature, self.check, self.data, self.forged))
 
     def test_signature_is_not_a_signature(self):
         junk = self.tmp / "junk.sign"
         junk.write_bytes(b"not a signature")
-        for _ in self.each_checker():
-            with self.assertRaises(T.BadSignature):
-                self.check(self.data, junk)
+        self.each_checker(lambda: self.assertRaises(T.BadSignature, self.check, self.data, junk))
 
     def test_gpg_wants_a_pinned_key(self):
         # A key file holding a key the entry doesn't pin is caught when the list loads; gpg
@@ -124,12 +117,44 @@ class Signatures(unittest.TestCase):
         signed.write_bytes(gpg(self.home_project, "--clearsign", data=text.encode()).stdout)
         changed = self.tmp / "CHECKSUM.changed"
         changed.write_text(signed.read_text().replace("test.iso", "evil.iso"))
-        for _ in self.each_checker():
+        def test():
             self.assertEqual(T.verify_signature(signed, None, self.entry(), keys_dir=self.keys), "ok")
             with self.assertRaises(T.BadSignature):
                 T.verify_signature(changed, None, self.entry(), keys_dir=self.keys)
+        self.each_checker(test)
         with self.assertRaises(T.BadSignature):
             T.verify_signature(self.data, None, self.entry(), keys_dir=self.keys)      # not clearsigned
+
+    def test_sqv_reads_clearsigned_files_whole(self):
+        # sqv 1.2 and later check a clearsigned file themselves (--cleartext): a stand-in that
+        # says so in its --help and records how it was called
+        signed = self.tmp / "CHECKSUM.whole"
+        signed.write_bytes(gpg(self.home_project, "--clearsign", data=b"ab  test.iso\n").stdout)
+        calls = self.tmp / "calls"
+        fake = self.tmp / "sqv-new"
+        fake.write_text(f"#!/bin/sh\necho \"$@\" >> {calls}\n"
+                        'case "$*" in *--help*) echo "--signature-file --cleartext"; exit 0;; esac\n'
+                        'case "$*" in *good*) exit 0;; esac\necho "Message has been manipulated" >&2; exit 1\n')
+        fake.chmod(0o755)
+        with mock.patch.object(PROGRAMS, "find_program", lambda n: str(fake) if n == "sqv" else None):
+            good = self.tmp / "good-CHECKSUM"
+            good.write_bytes(signed.read_bytes())
+            self.assertEqual(T.verify_signature(good, None, self.entry(), keys_dir=self.keys), "ok")
+            with self.assertRaises(T.BadSignature):
+                T.verify_signature(signed, None, self.entry(), keys_dir=self.keys)
+        last = calls.read_text().splitlines()[-1].split()
+        self.assertIn("--cleartext", last)
+        self.assertEqual(last[-1], str(signed))                      # the file itself, not a part of it
+
+    def test_only_the_signed_text_is_read(self):
+        # Lines added before or after the signed block aren't part of what was checked
+        signed = gpg(self.home_project, "--clearsign", data=("ab" * 32 + "  test.iso\n").encode()).stdout.decode()
+        tampered = ("cd" * 32 + "  other.iso\n" + signed + "ef" * 64 + "  test.iso\n").encode()
+        p = mock.Mock(entry=self.entry())
+        with mock.patch.object(sys.modules["ostracker.process"], "fetch_small", lambda url: tampered), \
+                mock.patch.object(T, "verify_signature", lambda *a, **k: "ok"):
+            sums, status, _, _ = T._checked_sums(p, "https://x/CHECKSUM", T.INLINE, {}, self.tmp)
+        self.assertEqual(sums, {"test.iso": "sha256:" + "ab" * 32})
 
     def test_old_format_sqv_refuses_goes_to_gpg(self):
         # A stand-in sqv that refuses every signature for its format, as the real one does
