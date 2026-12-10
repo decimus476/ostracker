@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.1.0 (2026-12-10)
 
 The first version: OS Tracker on the command line, for Linux and BSD.
 
