@@ -225,7 +225,7 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] `verify`, `trim`, `delete` on the new layout
 - [x] List health script and weekly workflow (`scripts/list_health.py`, `.github/workflows/list-health.yml`)
 - [x] Runs from source (`python3 ostracker.py`) and with the Nix flake (`nix build` runs the tests)
-- [ ] README
+- [x] README
 
 ### 0.2.0: Docker
 
