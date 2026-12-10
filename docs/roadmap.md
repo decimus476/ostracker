@@ -234,13 +234,13 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
       bugs, fixed: OpenBSD's signed SHA256.sig, and a same-name image's own signature archived)
 - [x] `packaging/release.sh 0.1.0`
 
-### 0.2.0: Docker
+### 0.2.0: Docker (released December 10, 2026)
 
 - [x] Image, `PUID` / `PGID`, `sqv` included, `OSTRACKER_GITHUB_TOKEN` (`packaging/docker/`,
       `.github/workflows/docker.yml`; also gpg, signify and openssl)
 - [x] README: Unraid, `compose.yaml`, `docker run` (`packaging/docker/README.md`)
-- [ ] Template in `unraid-templates` (`templates/ostracker.xml`, written; published once the
-      image exists, after the 0.2.0 release)
+- [x] Template in `unraid-templates` (`templates/ostracker.xml`; for the Apps tab it still has to
+      be submitted to Community Applications)
 
 ### 0.3.0: desktop app
 
