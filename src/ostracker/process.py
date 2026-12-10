@@ -48,6 +48,11 @@ class Outcome:
     note: str = ""
 
 
+# A file whose only check is one of these, with no signature: said so (OSMC publishes MD5 only).
+# The SHA-256 worked out at download is still recorded, so verify checks it properly later.
+WEAK = {"md5": "MD5 only: the project publishes no stronger check", "sha1": "SHA-1 only: the project publishes no stronger check"}
+
+
 def rp_of(release, asset):
     """A file's path in the entry's folder: <line>/<name>."""
     return f"{release.line}/{asset.name}"
@@ -62,6 +67,10 @@ def plan(eid, entry, settings, root, today=None):
     follow = settings["follow"].get(eid) or {}
     cpus = [c for c in settings.get("cpu") or ["x86-64"] if c in _lists.CPU_TYPES]
     editions = set(follow.get("editions") or [_lists.main_edition(entry)])
+    # A board image (Raspberry Pi, Vero...) is chosen by the device it's for, not by CPU type: a
+    # followed board edition is downloaded whatever CPU types are chosen, "other" (32-bit ARM) too
+    boards = {ed["id"] for ed in entry["editions"] if ed["id"] in editions and ed["kind"] == "board"}
+    fetch_cpus = cpus + [c for c in entry.get("cpu", {}) if c not in cpus] if boards else cpus
     lines = follow.get("lines")
     line_ok = (_eol.line_filter(entry, today.isoformat()) if lines is None
                else (lambda line, v: line in lines or line in _lists.CHANNELS))
@@ -72,14 +81,14 @@ def plan(eid, entry, settings, root, today=None):
             p.errors.append((channel, f"{entry['name']} has no {channel} channel"))
             continue
         try:
-            releases = _sources.FETCHERS[spec["source"]](eid, entry, channel, spec, _sources.Want(cpus, line_ok))
+            releases = _sources.FETCHERS[spec["source"]](eid, entry, channel, spec, _sources.Want(fetch_cpus, line_ok))
         except Exception as e:
             p.errors.append((channel, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)))
             continue
         for r in releases:
             _sources.cpu_in_name(entry, r)
             seen_lines.add(r.line)
-            wanted = [a for a in r.assets if a.edition in editions]
+            wanted = [a for a in r.assets if a.edition in editions and (a.cpu in cpus or a.edition in boards)]
             state = _manifest.channel_state(manifest, r.line)
             if channel == "rolling" and state.get("version") and state["version"] != r.version and state.get("downloaded"):
                 due = datetime.fromisoformat(state["downloaded"]).date() + timedelta(days=_settings.frequency_days(settings, eid))
@@ -251,6 +260,9 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                     state["files"][rp_of(release, a)] = {
                         "key": release.key, "version": a.version or release.version, "sig": a.sig, "sha256": sha,
                         "edition": a.edition, "cpu": a.cpu, "signature": status}
+                    weak = a.digest.split(":", 1)[0]
+                    if weak in WEAK and status in ("none", "") and WEAK[weak] not in out.note:
+                        out.note = "; ".join(filter(None, [out.note, WEAK[weak]]))
                     delivered[(a.edition, a.cpu)] = rp_of(release, a)
                     out.downloaded.append((a.name, dest.stat().st_size))
                     _logs.LOG.info(f"downloaded {dest} (signature: {status})")

@@ -81,7 +81,10 @@ closed when everything passes). As in Emu Tracker:
 - **Editions.** Following an entry gets its main edition (Ubuntu Desktop, Fedora Workstation).
   Others are ticked per entry.
 - **CPU types:** x86-64 (chosen by default), ARM64 and RISC-V. Anything else (i386, ppc64le, s390x,
-  armhf, sparc64...) is "Other", downloaded only when hoarding.
+  armhf, sparc64...) is "Other", downloaded only when hoarding. **Board images** (Raspberry Pi,
+  Vero...) are the exception: they're chosen by the device they're for, so a ticked board edition
+  is downloaded whatever CPU types are chosen, 32-bit ARM ones too (OSMC, LibreELEC's Pi 2 image).
+  Decided December 10, 2026.
 - **Kinds of image:** installers, live images, netinst, full DVD images and ARM board images
   (Raspberry Pi `.img.xz`). Not in 0.x: cloud and VM images, WSL images, container root filesystems
   (maybe later, see Ideas), source and debug ISOs (never).
@@ -202,8 +205,9 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
 - [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-      (done: format, validation, pinned keys checked on load; 41 entries in; still to add: OSMC (MD5 only), elementary OS (a link only)
-      (see `docs/list-survey.md`), `scripts/format_list.py`)
+      (done: format, validation, pinned keys checked on load; 42 entries in, the approved list
+      complete for 0.1, elementary OS coming with import in 0.5.0; still to do:
+      `scripts/format_list.py`)
 - [ ] Folders: the layout above, folders of their own per kind (done: the layout, and
       `settings.json` `folders`; still to do: a command to set a kind's own folder)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files

@@ -10,7 +10,7 @@ checks, Windows / macOS / Mobile, Docker, the app's design) and the work per ver
 starting work, tick items off there as they land, and update it when a decision changes.
 
 **Status:** 0.1.0 (Linux and BSD on the command line) is being built. The command line, the
-fetchers, checksum and signature checks and the update itself work; the list holds 41 entries,
+fetchers, checksum and signature checks and the update itself work; the list holds 42 entries,
 each checked against its real server. `docs/list-survey.md` says how the rest of the approved list
 publishes its images; the roadmap's 0.1 section says what's left.
 
@@ -145,6 +145,12 @@ maintainer (a fix there is a separate job in that repository).
   base64 `.sig` is decoded and checked with `openssl dgst -sha256 -verify`, trying each pinned
   key. OPNsense's `.pub.sig` files are self-signed (no chain), so a new key is checked against
   the sources its install docs name (the mirror README, its GitHub changelog) before it's added.
+- **Board editions** (`"kind": "board"`) are followed whatever CPU types are chosen (`process.plan`:
+  the fetcher is asked for all of the entry's CPU types, and a board file is kept whatever its CPU).
+- **Weak checks:** a file whose only check is MD5 or SHA-1 and no signature (OSMC) gets the note
+  "MD5 only" (`process.WEAK`) in update's output and explain's; its SHA-256 is still recorded at
+  download, so verify checks it properly later. Checksum templates can use `{stem}`, the file name
+  up to its first dot (OSMC's `<name>.md5` beside `<name>.img.gz`).
 - **Same file name for two CPU types** (OpenBSD's `cd80.iso` in `amd64/` and `arm64/`):
   `sources.cpu_in_name` saves it as `cd80-amd64.iso`, keeping the published name in
   `Asset.published` for checksum lookups. Decided by the entry's CPU types, not the followed

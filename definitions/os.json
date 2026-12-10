@@ -2180,6 +2180,50 @@
       },
       "why": "Each release series has its own RSA key; the checksum file's .sig is checked with openssl. OPNsense-26.7.pub as in pkg.opnsense.org/releases/mirror/README, the 26.7 announcement in github.com/opnsense/changelog and the release folder (all the same key). The .pub.sig files are self-signed, so each new series needs its key and folder added here.",
       "eol": "opnsense"
+    },
+    "osmc": {
+      "name": "OSMC",
+      "kind": "linux",
+      "section": "appliances",
+      "home": "https://osmc.tv/",
+      "cpu": {
+        "other": "arm"
+      },
+      "editions": [
+        {
+          "id": "rpi4",
+          "name": "Raspberry Pi 4 and 5",
+          "kind": "board",
+          "match": "^OSMC_TGT_rbp4_\\d{8}\\.img\\.gz$",
+          "main": true
+        },
+        {
+          "id": "rpi2",
+          "name": "Raspberry Pi 2 and 3",
+          "kind": "board",
+          "match": "^OSMC_TGT_rbp2_\\d{8}\\.img\\.gz$"
+        },
+        {
+          "id": "vero5",
+          "name": "Vero 5",
+          "kind": "board",
+          "match": "^OSMC_TGT_vero5_\\d{8}\\.img\\.gz$"
+        }
+      ],
+      "channels": {
+        "stable": {
+          "source": "mirror",
+          "versions": [
+            {
+              "index": "https://osmc.tv/download/",
+              "match": "^https://ftp\\.fau\\.de/osmc/osmc/download//?installers/diskimages/OSMC_TGT_\\w+?_(\\d{8})\\.img\\.gz$",
+              "from": "links"
+            }
+          ],
+          "checksums": "{stem}.md5"
+        }
+      },
+      "why": "Board images linked from the download page (the mirror sometimes holds a newer build the page doesn't link yet: the page decides). Each has a .md5 beside it and nothing stronger: accepted, shown as MD5 only. Filed under the CPU type other, as board images are."
     }
   }
 }

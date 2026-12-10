@@ -223,7 +223,7 @@ def _asset(entry, spec, url, cpu, vals, names):
     ed = _sorting.edition_of(entry, name)
     if ed is None:
         return None
-    vals = dict(vals, file=name)
+    vals = dict(vals, file=name, stem=name.split(".", 1)[0])    # stem: OSMC's <name>.md5 for <name>.img.gz
 
     def there(n):              # a whole link (the project's own site): not in the listing
         return bool(n) and (names is None or n in names or "://" in n)
@@ -794,7 +794,7 @@ def check_spec(where, spec):
         for t in _listed(spec.get("checksums", "")) + _listed(spec.get("signature", "")):
             if "://" in t:
                 _lists._https(f"{where}: checksums or signature", t)
-        sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64", "file": "x.iso"}
+        sample = {"index": "https://x/", "version": "1.0", "cpu": "amd64", "file": "x.iso", "stem": "x"}
         try:
             for t in spec.get("folders", []) + _listed(spec.get("checksums", "")) + _listed(spec.get("signature", "")):
                 _fill(t, **sample)

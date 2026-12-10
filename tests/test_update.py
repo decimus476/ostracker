@@ -177,6 +177,40 @@ class Update(unittest.TestCase):
         self.assertTrue((line / "_archive" / "13.7.0" / "debian-13.7.0-amd64-netinst.iso").is_file())
         self.assertEqual(list(T.load_manifest(self.folder)["13"]["files"]), ["13/debian-13.7.0-amd64-netinst-b2.iso"])
 
+    def test_md5_only_is_said(self):
+        folder = "/debian-cd/13.7.0/amd64/iso-cd/"
+        self.server.files[folder + "MD5SUMS"] = f"{hashlib.md5(image('13.7.0')).hexdigest()}  debian-13.7.0-amd64-netinst.iso\n".encode()
+        spec = self.entry["channels"]["stable"]
+        spec["checksums"] = "MD5SUMS"
+        del spec["signature"]
+        p, (o,) = self.update()
+        self.assertEqual(o.downloaded[0][0], "debian-13.7.0-amd64-netinst.iso")
+        self.assertIn("MD5 only", o.note)
+        rec = T.load_manifest(self.folder)["13"]["files"]["13/debian-13.7.0-amd64-netinst.iso"]
+        self.assertEqual(rec["sha256"], hashlib.sha256(image("13.7.0")).hexdigest())      # verify still uses SHA-256
+
+    def test_board_editions_whatever_the_cpu_types(self):
+        # Board images are picked by device: a followed board edition comes whatever CPU types
+        # are chosen (here only x86-64), even for "other" (32-bit ARM); other editions don't
+        self.entry["cpu"] = {"x86-64": "amd64", "other": "arm"}
+        self.entry["editions"] = [{"id": "generic", "name": "PC", "kind": "live", "match": "g", "main": True},
+                                  {"id": "rpi2", "name": "Pi 2", "kind": "board", "match": "r"}]
+        seen = []
+
+        def fake(eid, entry, channel, spec, want):
+            seen.append(list(want.cpus))
+            return [T.Release("1", "k", [T.Asset("g-amd64.img", "u1", edition="generic", cpu="x86-64"),
+                                         T.Asset("g-arm.img", "u2", edition="generic", cpu="other"),
+                                         T.Asset("r-arm.img", "u3", edition="rpi2", cpu="other")], line="stable", channel="stable")]
+        self.settings["follow"]["debian"]["editions"] = ["generic", "rpi2"]
+        with mock.patch.dict(T.FETCHERS, {"mirror": fake}):
+            p = T.plan("debian", self.entry, self.settings, self.root)
+            self.assertEqual(sorted(a.name for a in p.releases[0][1]), ["g-amd64.img", "r-arm.img"])
+            self.assertEqual(seen[-1], ["x86-64", "other"])
+            self.settings["follow"]["debian"]["editions"] = ["generic"]            # no board: only chosen CPU types asked for
+            T.plan("debian", self.entry, self.settings, self.root)
+            self.assertEqual(seen[-1], ["x86-64"])
+
     def test_keep_count(self):
         self.settings["keep"]["debian/13"] = 0
         self.update()

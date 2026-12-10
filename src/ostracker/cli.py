@@ -17,6 +17,7 @@
 """
 import argparse
 import contextlib
+import re
 import sys
 
 
@@ -165,6 +166,10 @@ def cmd_explain(args, settings):
             need = {a.name for a in _process.todo(p, r, wanted)}
             for a in wanted:
                 check = "checksum " + ("from the feed" if not a.checksums else "file")
+                weak = a.digest.split(":", 1)[0] if a.digest else (
+                    "md5" if re.search(r"md5", a.checksums.rsplit("/", 1)[-1], re.I) else "")
+                if weak in _process.WEAK:
+                    check = weak.upper() + " only"
                 check += ", signature" if a.signature or (a.checksums and a.signs == "inline") else ", no signature"
                 state = "download" if a.name in need else "have"
                 print(f"    [{state:<8}] {a.name}  ({a.edition}, {a.cpu}, {_human(a.size)}; {check})")
