@@ -40,7 +40,8 @@ same change there or open an issue in that repository.
   carried over, the code didn't): `lists.py`, `keys.py`, `sorting.py`, `sources.py`, `eol.py`,
   `checks.py`, `settings.py`, `folders.py`, `process.py`, `collection.py`, `cli.py`, and the tests
   `test_update.py`, `test_lists.py`, `test_signatures.py`.
-- **Still to write for 0.1.0:** the list health check (`scripts/list_health.py`) and
-  `scripts/format_list.py`.
+- **Written new, after Emu Tracker's:** `scripts/format_list.py` (OS Tracker's list is nested
+  deeper: editions and channels are opened up).
+- **Still to write for 0.1.0:** the list health check (`scripts/list_health.py`).
 - **Copied at 0.3.0:** the desktop app (`app/`), packaging, the release script and the CI
   workflow, from whatever Emu Tracker's version is then.

@@ -204,10 +204,9 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 
 - [x] Repository, this roadmap, CLAUDE.md, the copied Emu Tracker code (`docs/copied-from-emutracker.md`)
 - [x] The first list approved (below; more entries will be added later)
-- [ ] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`
-      (done: format, validation, pinned keys checked on load; 42 entries in, the approved list
-      complete for 0.1, elementary OS coming with import in 0.5.0; still to do:
-      `scripts/format_list.py`)
+- [x] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`,
+      `scripts/format_list.py` (42 entries in, the approved list complete for 0.1, elementary OS
+      coming with import in 0.5.0)
 - [x] Folders: the layout above, folders of their own per kind (`settings.json` `folders`,
       `ostracker folder --kind <kind> <path>`, moving what's there with `--move`)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files

@@ -7,6 +7,7 @@ Run from the project folder:  python3 -m unittest discover -s tests
 """
 import _isolate  # noqa: F401  (first: throwaway settings folders)
 import copy
+import json
 import sys
 import unittest
 from datetime import date
@@ -23,6 +24,15 @@ class TheList(unittest.TestCase):
         entries, problems = T.load()
         self.assertEqual(problems, [])
         self.assertIn("debian", entries)
+
+    def test_list_is_in_the_standard_layout(self):
+        import importlib.util
+        path = Path(__file__).resolve().parent.parent / "scripts" / "format_list.py"
+        spec = importlib.util.spec_from_file_location("format_list", path)
+        fmt = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fmt)
+        self.assertEqual(fmt.format_list(json.loads(fmt.LIST.read_text(encoding="utf-8"))),
+                         fmt.LIST.read_text(encoding="utf-8"), "run: python3 scripts/format_list.py")
 
     def test_debian_key_file_holds_the_pinned_keys(self):
         found = T.fingerprints((T.KEYS_DIR / "debian.asc").read_text())
