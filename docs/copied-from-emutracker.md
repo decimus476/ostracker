@@ -51,5 +51,6 @@ same change there or open an issue in that repository.
 - **After Emu Tracker 1.11.0's Docker image for 0.2.0:** `packaging/docker/` (Dockerfile,
   entrypoint, compose file, README; the entrypoint differs: no interactive setup run, commands
   are passed on) and the Docker job of its build workflow (`.github/workflows/docker.yml`).
-- **Copied at 0.3.0:** the desktop app (`app/`), packaging and the CI build workflow, from
-  whatever Emu Tracker's version is then.
+- **For a desktop app, if one comes later:** Emu Tracker's `app/`, packaging and CI build
+  workflow, from whatever its version is then. (The web app, 0.3.0, is a separate repository,
+  `ostracker-web`, starting from emutracker-web.)

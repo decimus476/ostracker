@@ -19,9 +19,9 @@ current, and the last few versions stay around in case a new release breaks some
 > not affiliated with any of them. OS Tracker only downloads from the places each project
 > publishes its images.
 
-**Status:** the command line for Linux and BSD (0.1) is out, and a Docker image for servers and
-NAS boxes is on its way (0.2). A desktop app comes next. See [docs/roadmap.md](docs/roadmap.md)
-for the plan.
+**Status:** the command line for Linux and BSD (0.1) and a Docker image for servers and NAS
+boxes (0.2) are out. A web app for the Docker image comes next; a desktop app may follow later.
+See [docs/roadmap.md](docs/roadmap.md) for the plan.
 
 ---
 

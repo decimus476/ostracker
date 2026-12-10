@@ -151,7 +151,7 @@ Each kind can have a folder of its own (a setting), as in Emu Tracker.
 ## Program
 
 - **One settings file**, `settings.json` in the settings folder (`~/.config/ostracker/` on Linux),
-  shared by the command line and the desktop app: what you follow, folders, CPU types, channels,
+  shared by the command line and the web app: what you follow, folders, CPU types, channels,
   keep counts, frequencies, languages, devices.
 - **Subcommands:** `follow`, `unfollow`, `list`, `update`, `explain`, `verify`, `trim`, `delete`,
   `keep`, `import`, `devices`.
@@ -170,9 +170,28 @@ Each kind can have a folder of its own (a setting), as in Emu Tracker.
 - An Unraid template goes in the maintainer's `unraid-templates` repository once the image exists.
 - Windows and pfSense (import only) can only be reported as "new version available" there.
 
-## Desktop app design (for 0.3.0)
+## Web app (0.3.0)
 
-Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chosen design).
+Decided December 10, 2026: a web app first, instead of a desktop app (which may come later; see
+Ideas).
+
+- **Its own repository:** `decimus476/ostracker-web`, like `emutracker-web`: its own version
+  numbers (from 0.1.0), releases and image, `ghcr.io/decimus476/ostracker-web` (x86-64 and
+  ARM64). OS Tracker itself stays standard library only and command line only.
+- **Built on OS Tracker's image:** `FROM ghcr.io/decimus476/ostracker:<version>`, pinned; the
+  backend (fetchers, `process.plan` / `run`, checks, `verify`, `trim`, `delete`, the list) is
+  used as it is. The command line stays inside it.
+- **The same stack as emutracker-web** (FastAPI, Jinja, pinned), for a home server or NAS:
+  browser only, no VNC. Sign-in with a user name and password, `PUID` / `PGID`, `/data` and
+  `/config` as in the command-line image, so both can share one collection.
+- **Unraid:** its template goes in `unraid-templates`, beside the others.
+- Its own roadmap and CLAUDE.md hold the details once the repository exists; this section keeps
+  the decisions.
+
+## App design (the web app; a desktop app would use it too)
+
+Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chosen design),
+made for a desktop window; the web app adapts it to the browser and to phones.
 
 - **Layout ("Catalogue"):** the five tabs on top; the entry list on the left, in sections
   (Distributions / Tools / Appliances) with each entry's version or "NEW" on the right; the chosen
@@ -194,8 +213,8 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
   code changes need a release.
 - **Version numbers:** patch = fixes; minor = features, list-format or folder changes; major =
   changes that break existing setups.
-- **One command:** `packaging/release.sh X.Y.Z` (copied from Emu Tracker when packaging arrives).
-  The maintainer pushes.
+- **One command:** `packaging/release.sh X.Y.Z` (copied from Emu Tracker for 0.1.0). The
+  maintainer pushes.
 - Python 3.10 stays the oldest supported version.
 
 ## Work
@@ -242,10 +261,13 @@ Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chos
 - [x] Template in `unraid-templates` (`templates/ostracker.xml`; for the Apps tab it still has to
       be submitted to Community Applications)
 
-### 0.3.0: desktop app
+### 0.3.0: web app
 
-- [ ] The design above (copy the app frame from Emu Tracker's `app/` at that time)
-- [ ] Packaging switched on: deb, rpm, Arch, AppImage, Nix, Windows, macOS
+- [ ] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's
+      frame: sign-in, settings, the Docker image, the release workflow)
+- [ ] The design above, in the browser and on phones: the five tabs, the entry list, release
+      lines and files, following, the download queue, Settings
+- [ ] Image, README, Unraid template in `unraid-templates`
 
 ### 0.4.0: macOS
 
@@ -355,4 +377,6 @@ Server, Bazzite, openSUSE Aeon.
 - Cloud and VM images, WSL images, container root filesystems, as extras when hoarding.
 - Your own entries, added from a link.
 - A mirror setting per entry.
-- A web UI, as Emu Tracker has.
+- **A desktop app, possibly later** (moved out of 0.3.0 on December 10, 2026, for the web app):
+  the design above, starting from Emu Tracker's `app/` at the time, and its packaging (deb, rpm,
+  Arch, AppImage, Nix, Windows, macOS).
