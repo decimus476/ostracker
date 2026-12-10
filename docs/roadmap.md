@@ -191,20 +191,21 @@ Ideas).
 ## App design (the web app; a desktop app would use it too)
 
 Mock-ups: https://claude.ai/artifact/P5gviotgX92PCKt4PfE9hz (board D is the chosen design),
-made for a desktop window; the web app adapts it to the browser and to phones.
+made for a desktop window. The web app's screens, built on it, were approved on December 10,
+2026: https://claude.ai/artifact/K48h1bFrwkbfLVRiyMYSnU (ostracker-web's roadmap describes them).
 
-- **Layout ("Catalogue"):** the five tabs on top; the entry list on the left, in sections
-  (Distributions / Tools / Appliances) with each entry's version or "NEW" on the right; the chosen
-  entry's detail on the right (its release lines as a table: line, latest, released, on disk,
-  archive, keep, status; then the files of the chosen line with their checks); the download queue
-  along the bottom.
-- **Three themes.** They change colors and fonts only; the layout and wording stay the same:
-  - **Catalogue:** light, IBM Plex Sans with IBM Plex Mono for versions, file names and checksums,
-    ink blue accent, thin ruled tables, small outlined status tags.
-  - **Catalogue dark:** the same on dark gray with a softer blue.
+- **Layout ("Catalogue"):** the pages on top (Catalogue, Follow, Files, Downloads, Settings); on
+  Catalogue the entry list on the left, in sections (Distributions / Tools / Appliances) with
+  each entry's version or "NEW" on the right; the chosen entry's detail on the right (its release
+  lines as a table: line, latest, released, on disk, archive, keep, status; then the files of the
+  chosen line with their checks); the download queue along the bottom. Files is a page of its
+  own: everything in the collection, grouped by system.
+- **Two themes.** They change colors and fonts only; the layout and wording stay the same:
+  - **Catalogue dark** (the default): dark gray, IBM Plex Sans with IBM Plex Mono for versions,
+    file names and checksums, a soft blue accent, thin ruled tables, small outlined status tags.
   - **Terminal:** dark, JetBrains Mono throughout, green accent, and all text lowercase except
     file names, checksum file names (`SHA256SUMS`) and key fingerprints, which keep their real case.
-- The system's light or dark setting picks the default theme.
+  - The light Catalogue theme was dropped when the web screens were approved.
 - Not wanted: Emu Tracker's look, or glassy, gradient-heavy "AI-made" interfaces.
 
 ## Releases
@@ -263,7 +264,7 @@ made for a desktop window; the web app adapts it to the browser and to phones.
 
 ### 0.3.0: web app
 
-- [ ] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's
+- [x] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's
       frame: sign-in, settings, the Docker image, the release workflow)
 - [ ] The design above, in the browser and on phones: the five tabs, the entry list, release
       lines and files, following, the download queue, Settings
