@@ -16,6 +16,7 @@ when a decision changes. Every session working on OS Tracker should read it (CLA
 - **Official sources only.** A project's own download address, or its official mirrors where it
   has no address of its own. Nothing assembled by third parties (for example UUP dump for Windows).
 - **No logos.** Many projects have trademark rules for their logos, so the app shows names only.
+  OS Tracker's own logo is for the README and the Unraid template.
 - **Its own code.** OS Tracker started from a copy of Emu Tracker 1.9.1's general-purpose code
   (see `docs/copied-from-emutracker.md`) and never changes Emu Tracker itself.
 

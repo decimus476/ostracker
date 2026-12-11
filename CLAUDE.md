@@ -68,7 +68,8 @@ maintainer (a fix there is a separate job in that repository).
   a line, trim, the "no keep count set" notes). `prune_archive(arch, keep=None)` keeps everything.
   `keep_default` is 0 only for a fresh install (no settings.json yet); a file without it (from
   before 0.3.0, or damaged) reads as None = keep all, so an upgrade never deletes anything.
-- Official sources only; no logos anywhere (names only).
+- Official sources only; no operating system's logo anywhere (names only). OS Tracker's own logo
+  is `assets/logo.png` (made from `assets/logo-source.jpeg`): the README and the Unraid template use it.
 - Source files carry `SPDX-License-Identifier: GPL-3.0-or-later`; the license is GPL-3.0-or-later.
 - **Text style:** plain, friendly **American** English ("color", "license", "favor"), in the
   program, docs and commits. No em dashes, and no spaced en dashes used as dashes: use a colon, a
