@@ -310,7 +310,18 @@ Each entry still has to be checked against the list rules when its fetcher is wr
 images, a release in the last year, a signing key or at least a published checksum. "Check" marks
 what isn't known yet. Approved as the starting set for testing; more entries come later (list changes
 need no new version). Possible additions mentioned: Ubuntu Budgie, Ubuntu Studio, Proxmox Backup
-Server, Bazzite, openSUSE Aeon.
+Server, openSUSE Aeon.
+
+**To be added** (asked for; each checked against the list rules first):
+
+- [ ] Fedora Silverblue (December 11, 2026): an entry of its own (its own name), from Fedora's
+      own download site like Fedora, with its checksums and Fedora's signing key.
+- [ ] CachyOS Handheld Edition (December 11, 2026): a second edition of the CachyOS entry,
+      from its own folder on CachyOS's mirror (the entry's note already says "later").
+- [ ] Bazzite (December 11, 2026): an entry of its own; check where its official images are
+      published and whether they have checksums or a signature.
+- [ ] SteamOS (December 11, 2026): an entry of its own; Valve publishes a recovery image for
+      the Steam Deck, so check how it's versioned and whether it has a checksum.
 
 ### Linux: Distributions
 
@@ -401,6 +412,10 @@ Server, Bazzite, openSUSE Aeon.
   "an appliance goes in the tab of the system it's built on" (Tabs and sections). It changes the
   folder layout, so it's a minor version, and existing collections need their tool and appliance
   folders moved once (as Emu Tracker's `upgrade_layout`), for the command line and the web app.
+- **Release tick boxes start unticked** (asked for on December 11, 2026, for the web app's
+  Follow page; see its roadmap): following a system wouldn't pick its releases for you. The
+  command line would match: `ostracker follow ubuntu` without `--line` would list the releases
+  and ask for one, instead of following every current one.
 - **A desktop app, possibly later** (moved out of 0.3.0 on December 10, 2026, for the web app):
   the design above, starting from Emu Tracker's `app/` at the time, and its packaging (deb, rpm,
   Arch, AppImage, Nix, Windows, macOS).
