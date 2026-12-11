@@ -626,5 +626,133 @@ class KeepSettings(unittest.TestCase):
         self.assertEqual(T.keep_count(s, "debian", "11", ended=True), 0)
 
 
+class Newest(unittest.TestCase):
+    """Following the newest release ("newest" in a system's lines): the newest supported release
+    that has every followed edition on every followed CPU type the current release had. Uses
+    Update's stand-in mirror and helpers, without running Update's own tests again."""
+    setUpClass = classmethod(Update.setUpClass.__func__)
+    tearDownClass = classmethod(Update.tearDownClass.__func__)
+    fake_verify, publish, update, folder = Update.fake_verify, Update.publish, Update.update, Update.folder
+
+    def setUp(self):
+        Update.setUp(self)
+        self.entry["eol"]["14"] = "2099-01-01"
+        self.entry["editions"][1]["match"] = r"-DVD-1\.iso$"
+        self.settings["follow"]["debian"]["lines"] = ["newest"]
+
+    def put(self, version, *files):
+        """Publish a version with these (edition, CPU folder) files; it replaces that version's
+        checksum files, so list every file the version should have."""
+        sums = {}
+        for edition, cpu in files:
+            folder = f"/debian-cd/{version}/{cpu}/iso-cd/"
+            name = f"debian-{version}-{cpu}-{'netinst' if edition == 'netinst' else 'DVD-1'}.iso"
+            data = image(version + cpu + edition)
+            self.server.files[folder + name] = data
+            sums.setdefault(folder, []).append(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
+        for folder, lines in sums.items():
+            self.server.files[folder + "SHA256SUMS"] = "".join(lines).encode()
+            self.server.files[folder + "SHA256SUMS.sign"] = b"good signature"
+
+    def plan(self):
+        p = T.plan("debian", self.entry, self.settings, self.root)
+        self.assertEqual(p.errors, [])
+        return p
+
+    @staticmethod
+    def stable(p):
+        return sorted(r.line for r, _ in p.releases if r.channel == "stable")
+
+    def two_cpus(self):
+        self.entry["cpu"]["arm64"] = "arm64"
+        self.settings["cpu"] = ["x86-64", "arm64"]
+
+    def test_newest_follows_the_newest_ready_release(self):
+        self.put("14.1.0", ("netinst", "amd64"))
+        p = self.plan()
+        self.assertEqual(self.stable(p), ["14"])
+        self.assertEqual((p.newest, p.newest_waiting), ("14", []))
+
+    def test_newest_waits_for_every_followed_edition(self):
+        self.settings["follow"]["debian"]["editions"] = ["netinst", "dvd"]
+        self.put("13.7.0", ("netinst", "amd64"), ("dvd", "amd64"))
+        self.put("14.1.0", ("netinst", "amd64"))
+        self.update()
+        p = self.plan()
+        self.assertEqual(self.stable(p), ["13"])
+        self.assertEqual((p.newest, p.newest_waiting), ("13", [("14", ["dvd (x86-64)"])]))
+        self.put("14.1.0", ("netinst", "amd64"), ("dvd", "amd64"))
+        self.assertEqual(self.plan().newest, "14")
+
+    def test_newest_waits_for_every_followed_cpu_the_current_release_had(self):
+        self.two_cpus()
+        self.put("13.7.0", ("netinst", "amd64"), ("netinst", "arm64"))
+        self.update()
+        self.put("14.1.0", ("netinst", "amd64"))
+        p = self.plan()
+        self.assertEqual((p.newest, p.newest_waiting), ("13", [("14", ["netinst (arm64)"])]))
+
+    def test_newest_ignores_a_cpu_the_current_release_never_had(self):
+        self.two_cpus()
+        self.update()                                   # 13: x86-64 only
+        self.put("14.1.0", ("netinst", "amd64"))
+        p = self.plan()
+        self.assertEqual((p.newest, p.newest_waiting), ("14", []))
+
+    def test_moving_on_keeps_the_old_release(self):
+        self.update()
+        self.put("14.1.0", ("netinst", "amd64"))
+        self.update()
+        old = self.folder / "13" / "debian-13.7.0-amd64-netinst.iso"
+        self.assertTrue(old.is_file())
+        self.assertFalse((self.folder / "13" / T.ARCHIVE).exists())
+        self.assertIn("13", T.load_manifest(self.folder))
+        self.assertTrue((self.folder / "14" / "debian-14.1.0-amd64-netinst.iso").is_file())
+
+    def test_newest_and_ticked_release(self):
+        self.settings["follow"]["debian"]["lines"] = ["newest", "13"]
+        self.put("14.1.0", ("netinst", "amd64"))
+        self.assertEqual(self.stable(self.plan()), ["13", "14"])
+
+    def test_newest_and_ticked_same_release(self):
+        self.settings["follow"]["debian"]["lines"] = ["newest", "14"]
+        self.put("14.1.0", ("netinst", "amd64"))
+        self.assertEqual(self.stable(self.plan()), ["14"])
+
+    def test_newest_nothing_ready(self):
+        self.settings["follow"]["debian"]["editions"] = ["dvd"]
+        self.put("14.1.0", ("netinst", "amd64"))
+        p = self.plan()
+        self.assertEqual((p.newest, self.stable(p)), ("", []))
+
+    def test_newest_source_error_picks_nothing(self):
+        def broken(eid, entry, channel, spec, want):
+            raise RuntimeError("the mirror didn't answer (test)")
+        with mock.patch.dict(T.FETCHERS, {"mirror": broken}):
+            p = T.plan("debian", self.entry, self.settings, self.root)
+        self.assertNotEqual(p.errors, [])
+        self.assertEqual((p.newest, p.newest_waiting, p.releases), ("", [], []))
+
+    def test_newest_numbered_lines_on_other_channels(self):
+        # FreeBSD's snapshots are numbered too: they follow the release Newest picked
+        self.entry["eol"]["15"] = "2099-01-01"
+        self.entry["channels"]["rolling"] = dict(self.entry["channels"]["stable"])
+        self.settings["follow"]["debian"]["channels"] = ["stable", "rolling"]
+
+        def fake(eid, entry, channel, spec, want):
+            return [T.Release(f"{n}.0", f"k{n}{channel}", [T.Asset(f"{n}-{channel}.iso", "u", edition="netinst", cpu="x86-64")],
+                              line=str(n), channel=channel) for n in (15, 14)]
+        with mock.patch.dict(T.FETCHERS, {"mirror": fake}):
+            p = self.plan()
+        self.assertEqual(p.newest, "15")
+        self.assertEqual(sorted(r.line for r, _ in p.releases if r.channel == "rolling"), ["15"])
+
+    def test_without_newest_unchanged(self):
+        self.settings["follow"]["debian"]["lines"] = ["13"]
+        self.put("14.1.0", ("netinst", "amd64"))
+        p = self.plan()
+        self.assertEqual((self.stable(p), p.newest), (["13"], ""))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 SMALL_LIMIT = 4 * 1024 * 1024        # checksum files and signatures are never bigger than this
+NEWEST = "newest"                    # in a system's "lines": follow its newest ready release (pick_newest)
 
 
 @dataclass
@@ -35,6 +36,8 @@ class Plan:
     waiting: list = field(default_factory=list)   # [(Release, "due on YYYY-MM-DD")]: rolling, not due yet
     ended: list = field(default_factory=list)     # release lines on disk that reached end of life
     errors: list = field(default_factory=list)    # [(channel, message)]
+    newest: str = ""                              # the stable release Newest follows ("" = none, or Newest is off)
+    newest_waiting: list = field(default_factory=list)  # [(line, ["edition (cpu)"])]: releases Newest passed over
 
 
 @dataclass
@@ -72,8 +75,15 @@ def plan(eid, entry, settings, root, today=None):
     boards = {ed["id"] for ed in entry["editions"] if ed["id"] in editions and ed["kind"] == "board"}
     fetch_cpus = cpus + [c for c in entry.get("cpu", {}) if c not in cpus] if boards else cpus
     lines = follow.get("lines")
-    line_ok = (_eol.line_filter(entry, today.isoformat()) if lines is None
-               else (lambda line, v: line in lines or line in _lists.CHANNELS))
+    newest_on = lines is not None and NEWEST in lines
+    ticked = set(lines or []) - {NEWEST}
+    if lines is None:
+        line_ok = _eol.line_filter(entry, today.isoformat())
+    elif newest_on:                     # every supported release, to find the newest ready one
+        supported = _eol.line_filter(entry, today.isoformat())
+        line_ok = lambda line, v: line in ticked or line in _lists.CHANNELS or supported(line, v)  # noqa: E731
+    else:
+        line_ok = lambda line, v: line in ticked or line in _lists.CHANNELS  # noqa: E731
     seen_lines = set()
     for channel in follow.get("channels") or [_lists.first_channel(entry)]:
         spec = entry["channels"].get(channel)
@@ -96,11 +106,69 @@ def plan(eid, entry, settings, root, today=None):
                     p.waiting.append((r, due.isoformat()))
                     continue
             p.releases.append((r, wanted))
+    if newest_on:
+        if not any(channel == "stable" for channel, _ in p.errors):
+            p.newest, p.newest_waiting = pick_newest(p, editions, cpus, boards)
+        keep = ticked | ({p.newest} if p.newest else set())
+        p.releases = [(r, w) for r, w in p.releases if r.line in _lists.CHANNELS or r.line in keep]
+        p.waiting = [(r, due) for r, due in p.waiting if r.line in _lists.CHANNELS or r.line in keep]
     if not p.errors:                    # only when the sources answered: a line no longer listed
         for line in manifest:           # and past its end of life is retired
             if line[:1].isdigit() and line not in seen_lines and _eol.supported(entry, line, "", today.isoformat()) is False:
                 p.ended.append(line)
     return p
+
+
+def offered(release):
+    """{edition: {cpu, ...}}: what a release has files for."""
+    out = {}
+    for a in release.assets:
+        out.setdefault(a.edition, set()).add(a.cpu)
+    return out
+
+
+def missing_for(have, editions, cpus, boards, reference):
+    """What a release lacks for Newest, as ["edition (cpu)"]; [] = ready. `have` and `reference`
+    are offered() maps: `reference` is the release Newest follows now (None: nothing on disk yet).
+    Each followed edition is needed on every followed CPU type the reference had it for; an
+    edition the reference didn't have (or no reference) needs one followed CPU type; a board
+    edition needs a file for any CPU type."""
+    out = []
+    for ed in sorted(editions):
+        got = have.get(ed, set())
+        if ed in boards:
+            if not got:
+                out.append(ed)
+            continue
+        had = (reference or {}).get(ed, set())
+        need = [c for c in cpus if c in had]
+        if need:
+            out += [f"{ed} ({c})" for c in need if c not in got]
+        elif not got & set(cpus):
+            out += [f"{ed} ({c})" for c in cpus]
+    return out
+
+
+def current_newest(manifest, lines):
+    """The newest of these release lines with current files on disk (its manifest record), or ""."""
+    on_disk = [line for line in lines if _manifest.channel_state(manifest, line)["files"]]
+    return max(on_disk, key=_sources.version_key, default="")
+
+
+def pick_newest(p, editions, cpus, boards):
+    """Newest's release: the newest stable release missing nothing (missing_for, measured against
+    the release Newest follows now), and the newer ones passed over: (line or "", [(line, missing)])."""
+    stable = sorted((r for r, _ in p.releases if r.channel == "stable" and r.line[:1].isdigit()),
+                    key=lambda r: _sources.version_key(r.line), reverse=True)
+    have = {r.line: offered(r) for r in stable}
+    reference = have.get(current_newest(p.manifest, list(have)))
+    waiting = []
+    for r in stable:
+        missing = missing_for(have[r.line], editions, cpus, boards, reference)
+        if not missing:
+            return r.line, waiting
+        waiting.append((r.line, missing))
+    return "", waiting
 
 
 def todo(p, release, wanted):
