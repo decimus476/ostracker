@@ -69,7 +69,8 @@ maintainer (a fix there is a separate job in that repository).
   `keep_default` is 0 only for a fresh install (no settings.json yet); a file without it (from
   before 0.3.0, or damaged) reads as None = keep all, so an upgrade never deletes anything.
 - Official sources only; no operating system's logo anywhere (names only). OS Tracker's own logo
-  is `assets/logo.png` (made from `assets/logo-source.jpeg`): the README and the Unraid template use it.
+  is in `assets/`: `logo.png` for the README, `icon.png` (no "tracker", for small sizes) for the
+  Unraid template, both made from `logo-source.jpeg`.
 - Source files carry `SPDX-License-Identifier: GPL-3.0-or-later`; the license is GPL-3.0-or-later.
 - **Text style:** plain, friendly **American** English ("color", "license", "favor"), in the
   program, docs and commits. No em dashes, and no spaced en dashes used as dashes: use a colon, a
