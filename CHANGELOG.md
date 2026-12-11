@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.4.0 (2026-12-11)
 
 - A keep count for a whole system: `ostracker keep ubuntu 2` keeps 2 old versions of each of
   Ubuntu's release lines, new ones included, unless a line has a count of its own.
