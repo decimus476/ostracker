@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.5.0 (2026-12-11)
 
 - Newest: `ostracker follow ubuntu --line newest` follows a system's newest release and moves on
   to the next one by itself (asked for in issue #1). It switches only once the new release has
