@@ -127,7 +127,8 @@ def cmd_list(args, settings):
                 mark = "*" if f else " "
                 extra = ""
                 if f:
-                    extra = f"  (following: {', '.join(f.get('channels') or [])}; {', '.join(f.get('editions') or [])})"
+                    newest = "; newest" if _process.NEWEST in (f.get("lines") or []) else ""
+                    extra = f"  (following: {', '.join(f.get('channels') or [])}; {', '.join(f.get('editions') or [])}{newest})"
                 print(f"  {mark} {eid:<14} {e['name']}{extra}")
     print("\n* = followed.  Editions and channels: ostracker explain <id> --all")
     return 0
@@ -169,6 +170,9 @@ def cmd_follow(args, settings):
         if bad:
             sys.exit(f"{e['name']} has no edition {', '.join(bad)}. Its editions: {', '.join(ids)}")
         f["editions"] = list(dict.fromkeys(args.edition))
+    if args.line and _process.NEWEST in args.line and not _choosable(e):
+        sys.exit(f"{e['name']} already follows its newest release: Newest is for systems whose releases"
+                 " you choose (Ubuntu, Debian, Fedora...).")
     lines = f.get("lines")
     note = ""
     if args.line and "all" in args.line:      # every supported release, new ones too
@@ -191,12 +195,13 @@ def cmd_follow(args, settings):
     settings["follow"][eid] = f
     _settings.save_settings(settings)
     if lines is not None:
-        what = "releases " + ", ".join(lines)
+        what = "releases " + ", ".join("Newest" if ln == _process.NEWEST else ln for ln in lines)
     else:
         what = "every supported release, new ones too" if _choosable(e) else "the newest release"
     print(f"Following {e['name']}: {', '.join(f['channels'])} channel, editions {', '.join(f['editions'])}, {what}.{note}")
     if lines is not None:
-        print("Add a release with  --line N, drop one with  --drop-line N  (--line all: every supported one, new ones too).")
+        print("Add a release with  --line N, drop one with  --drop-line N  (--line newest: the newest release,"
+              " moving on by itself; --line all: every supported one, new ones too).")
     return 0
 
 
@@ -310,6 +315,10 @@ def cmd_explain(args, settings):
             print(f"  {r.line}: {r.version} is out; next rolling download due {due}")
         for line in p.ended:
             print(f"  {line}: end of life; its files would move to the archive")
+        if _process.NEWEST in (temp["follow"][eid].get("lines") or []):
+            print(f"  Newest: {p.newest or 'nothing ready yet'}")
+            for line, missing in p.newest_waiting:
+                print(f"  {line}: waiting for {', '.join(missing)}")
         if args.all:
             print("  Editions: " + ", ".join(f"{ed['id']}{' (main)' if ed.get('main') else ''}" for ed in e["editions"]))
             print("  Channels: " + ", ".join(e["channels"]))
@@ -497,7 +506,8 @@ def main(argv=None):
     s.add_argument("id")
     s.add_argument("--edition", action="append", help="an edition to download (repeat for more)")
     s.add_argument("--channel", action="append", choices=_lists.CHANNELS, help="stable, testing or rolling")
-    s.add_argument("--line", action="append", help="follow this release too (repeat; 'all' = every supported one, new ones too)")
+    s.add_argument("--line", action="append", help="follow this release too (repeat; 'newest' = the newest release, moving on by itself;"
+                                                          " 'all' = every supported one, new ones too)")
     s.add_argument("--drop-line", action="append", metavar="LINE", help="stop following this release (repeat)")
     s = sub.add_parser("unfollow", help="stop following an entry (its files stay)")
     s.add_argument("id")

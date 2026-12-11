@@ -747,6 +747,57 @@ class Newest(unittest.TestCase):
         self.assertEqual(p.newest, "15")
         self.assertEqual(sorted(r.line for r, _ in p.releases if r.channel == "rolling"), ["15"])
 
+    # The command line
+
+    cli = Update.cli
+
+    def commands(self):
+        return mock.patch.object(sys.modules["ostracker.cli"], "_entries", lambda: {"debian": self.entry})
+
+    @staticmethod
+    def said():
+        import builtins
+        return "\n".join(" ".join(str(a) for a in c.args) for c in builtins.print.call_args_list)
+
+    def lines_after(self, *args):
+        self.cli(*args)
+        self.settings = T.load_settings()
+        return (self.settings["follow"].get("debian") or {}).get("lines", "not followed")
+
+    def test_follow_newest_command(self):
+        with self.commands():
+            self.settings["follow"] = {}
+            self.assertEqual(self.lines_after("follow", "debian", "--line", "newest"), ["newest"])
+            self.settings["follow"]["debian"]["lines"] = ["13"]
+            self.assertEqual(self.lines_after("follow", "debian", "--line", "newest"), ["13", "newest"])
+            self.assertEqual(self.lines_after("follow", "debian", "--drop-line", "newest"), ["13"])
+            self.settings["follow"]["debian"]["lines"] = ["newest"]
+            self.assertIn("no releases", self.cli("follow", "debian", "--drop-line", "newest"))
+            self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["newest"])
+            self.settings["follow"]["debian"]["lines"] = ["newest", "13"]
+            self.assertIsNone(self.lines_after("follow", "debian", "--line", "all"))
+
+    def test_follow_newest_needs_release_choices(self):
+        del self.entry["eol"]
+        with self.commands():
+            self.settings["follow"] = {}
+            self.assertIn("already follows its newest release", self.cli("follow", "debian", "--line", "newest"))
+            self.assertNotIn("debian", T.load_settings()["follow"])
+
+    def test_explain_says_what_newest_does(self):
+        self.settings["follow"]["debian"]["editions"] = ["netinst", "dvd"]
+        self.put("13.7.0", ("netinst", "amd64"), ("dvd", "amd64"))
+        self.put("14.1.0", ("netinst", "amd64"))
+        with self.commands():
+            self.assertEqual(self.cli("explain", "debian"), 0)
+        self.assertIn("Newest: 13", self.said())
+        self.assertIn("14: waiting for dvd (x86-64)", self.said())
+
+    def test_list_shows_newest(self):
+        with self.commands():
+            self.assertEqual(self.cli("list"), 0)
+        self.assertIn("; newest)", self.said())
+
     def test_without_newest_unchanged(self):
         self.settings["follow"]["debian"]["lines"] = ["13"]
         self.put("14.1.0", ("netinst", "amd64"))
