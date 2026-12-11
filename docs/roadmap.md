@@ -387,6 +387,12 @@ Server, Bazzite, openSUSE Aeon.
 - Cloud and VM images, WSL images, container root filesystems, as extras when hoarding.
 - Your own entries, added from a link.
 - A mirror setting per entry.
+- **Tools and Appliances as tabs of their own, with folders of their own** (asked for on
+  December 11, 2026, while redesigning the web app's Catalogue and Follow pages): tabs Linux, BSD,
+  Tools, Appliances, and `tools/` and `appliances/` beside `linux/` and `bsd/`. This replaces
+  "an appliance goes in the tab of the system it's built on" (Tabs and sections). It changes the
+  folder layout, so it's a minor version, and existing collections need their tool and appliance
+  folders moved once (as Emu Tracker's `upgrade_layout`), for the command line and the web app.
 - **A desktop app, possibly later** (moved out of 0.3.0 on December 10, 2026, for the web app):
   the design above, starting from Emu Tracker's `app/` at the time, and its packaging (deb, rpm,
   Arch, AppImage, Nix, Windows, macOS).
