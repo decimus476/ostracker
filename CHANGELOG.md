@@ -5,6 +5,17 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- A keep count for a whole system: `ostracker keep ubuntu 2` keeps 2 old versions of each of
+  Ubuntu's release lines, new ones included, unless a line has a count of its own.
+- `ostracker follow` chooses releases as the web app does: a system with end-of-life dates
+  (Ubuntu, Debian, Fedora...) follows the releases it has now, and a new release isn't
+  downloaded until you add it. `--line` now adds a release to those followed (it used to
+  replace them), `--drop-line` stops following one, and `--line all` follows every supported
+  release, new ones too (as following without `--line` did before). Systems without
+  end-of-life dates still follow their newest release.
+
 ## 0.3.0 (2026-12-10)
 
 - A default keep count: how many old versions a release line keeps when it has no count of

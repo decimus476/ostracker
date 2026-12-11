@@ -49,9 +49,10 @@ See [docs/roadmap.md](docs/roadmap.md) for the plan.
 - **Stable, testing and rolling channels**, where a project has them: Fedora's Beta and Rawhide,
   FreeBSD's release candidates and snapshots, Debian's weekly testing builds, NixOS unstable,
   Arch's monthly image.
-- **Every supported release line.** Debian 13 and Debian 12, FreeBSD 15 and 14: each line is
-  kept up to date until it reaches end of life (dates from [endoflife.date](https://endoflife.date)
-  or from the list). Or follow just the lines you choose.
+- **The releases you choose.** Debian 13 and Debian 12, FreeBSD 15 and 14: each one is kept up
+  to date until it reaches end of life (dates from [endoflife.date](https://endoflife.date) or
+  from the list). Following a system starts with the releases it supports now; a new one is
+  added when you ask (or always, with `--line all`).
 - **CPU types:** x86-64, ARM64 and RISC-V 64, for the systems that publish them. Board images
   (Raspberry Pi, Vero) are downloaded when you follow that board's edition.
 - **Checks everything.** Each image is checked against the project's own checksum file, and
@@ -213,11 +214,12 @@ From source, write `python3 ostracker.py` where these examples say `ostracker`.
 | `folder [PATH]` | Show or set the main download folder. `--kind bsd PATH` gives a kind a folder of its own (`--move` moves what's there, `--default` puts it back). |
 | `cpu [TYPE ...]` | Show or set the CPU types to download: `x86-64` (the default), `arm64`, `riscv64`. |
 | `list` | Every system in the list, by kind and section, marking the ones you follow. |
-| `follow ID` | Follow a system, or change how: `--edition` (repeat for more), `--channel stable`/`testing`/`rolling` (repeat), `--line 13` (repeat; `all` = every supported line). Without options: its main edition, on its first channel. |
+| `follow ID` | Follow a system, or change how: `--edition` (repeat for more), `--channel stable`/`testing`/`rolling` (repeat), `--line 13` (follow that release too; repeat), `--drop-line 12` (stop following it). A system with end-of-life dates (Ubuntu, Debian, Fedora...) follows the releases it has when you start following it, not new ones: add those with `--line`, or `--line all` for every supported release, new ones too. Others follow their newest release. Without options: its main edition, on its first channel. |
 | `unfollow ID` | Stop following a system. Its files stay. |
 | `explain [ID ...] [--all]` | What an update would download, and why. `--all`: every channel and edition the system has, followed or not. |
 | `update [ID ...]` | Download what's new for the systems you follow (or only those named). `--dry-run` only says what it would do. |
 | `keep [ID/LINE N]` | How many old versions a release line keeps (`ostracker keep debian/13 3`; `all` keeps every one; `default` goes back to the default). Without arguments: the keep settings. |
+| `keep ID N` | How many old versions each release line of a system keeps, unless the line has a count of its own (`ostracker keep ubuntu 2`; new releases get it too; `default` removes it). |
 | `keep default N` | How many old versions a line without a count of its own keeps: `0` (keep none, a new setup's choice), a number, or `all`. A setup from before 0.3.0 keeps `all` until you change it. |
 | `keep ended yes\|no` | Whether a release line past its end of life keeps its last files (`yes`, the default) or follows the keep count like any other line (with `0`, its files are deleted). |
 | `frequency ID WHEN` | How often a new rolling build is downloaded: `every`, `weekly`, `monthly` (the default) or `quarterly`. |

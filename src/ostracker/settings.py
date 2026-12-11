@@ -6,8 +6,9 @@
      "folders": {"bsd": "/elsewhere/bsd"},       kinds with a folder of their own
      "cpu": ["x86-64"],                          CPU types to download
      "follow": {"debian": {"channels": ["stable"], "editions": ["netinst"], "lines": null}},
-     "keep": {"debian/13": 3, "debian/12": null}, keep counts per release line (null = keep all)
-     "keep_default": 0,                          ... for lines without one (null = keep all)
+     "keep": {"debian/13": 3, "ubuntu": 2},      keep counts (null = keep all): a release line's
+                                                 own, or a whole entry's (its lines without one)
+     "keep_default": 0,                          ... for lines without either (null = keep all)
      "keep_ended": true,                         a line past its end of life keeps its last files
      "frequency": {"archlinux": "monthly"}}      rolling builds: every / weekly / monthly / quarterly
 
@@ -63,12 +64,15 @@ def _count_ok(n):
 def keep_count(settings, eid, line, ended=False):
     """How many old versions a release line keeps (None = every one). The line's own count
     first; then, for a line that reached its end of life (`ended`: nothing current left, its
-    last files are in its _archive), everything while keep_ended is on; then keep_default."""
+    last files are in its _archive), everything while keep_ended is on; then the entry's own
+    count (which its new lines get too); then keep_default."""
     key = f"{eid}/{line}"
     if key in settings["keep"]:              # its own count (null: every old version)
         return settings["keep"][key]
     if ended and settings.get("keep_ended", True):
         return None
+    if eid in settings["keep"]:              # the entry's count
+        return settings["keep"][eid]
     return settings.get("keep_default")
 
 

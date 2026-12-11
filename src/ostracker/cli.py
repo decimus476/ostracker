@@ -5,9 +5,10 @@
     folder [PATH]                      show or set the main download folder
     cpu [TYPE ...]                     show or set the CPU types to download (x86-64 arm64 riscv64)
     list                               the list, with what you follow
-    follow ID [--edition E ...] [--channel C ...] [--line L ...]
+    follow ID [--edition E ...] [--channel C ...] [--line L ...] [--drop-line L ...]
     unfollow ID
     keep [ID/LINE N|all|default]       how many old versions a release line keeps (none: show them)
+    keep ID N|all|default              ... an entry's lines without a count of their own
     keep default N|all                 ... a line without a count of its own
     keep ended yes|no                  a line past its end of life keeps its last files
     frequency ID every|weekly|monthly|quarterly     how often a rolling build is downloaded
@@ -132,9 +133,29 @@ def cmd_list(args, settings):
     return 0
 
 
+def _choosable(e):
+    """Whether an entry's releases are chosen one by one: only with end-of-life dates (Ubuntu
+    24.04, Debian 13). Without them a "release line" is often just the version, and following
+    one would stop at it: those follow the newest release, whatever it's called."""
+    return bool(e.get("eol")) and "stable" in e["channels"]
+
+
+def _supported_lines(eid, e, settings, f):
+    """The supported release lines an entry has now (looked up at its source, as following
+    every one would), or None if they can't be found."""
+    temp = dict(settings, follow=dict(settings["follow"]))
+    temp["follow"][eid] = {**f, "channels": ["stable"], "lines": None}
+    try:
+        p = _process.plan(eid, e, temp, settings.get("root") or ".")
+    except Exception:
+        return None
+    return [r.line for r, _ in p.releases if r.channel == "stable"] or None
+
+
 def cmd_follow(args, settings):
     entries = _entries()
     (eid, e), = _pick(entries, [args.id], settings)
+    new = eid not in settings["follow"]
     f = settings["follow"].get(eid) or {"channels": [_lists.first_channel(e)],
                                         "editions": [_lists.main_edition(e)], "lines": None}
     if args.channel:
@@ -148,12 +169,34 @@ def cmd_follow(args, settings):
         if bad:
             sys.exit(f"{e['name']} has no edition {', '.join(bad)}. Its editions: {', '.join(ids)}")
         f["editions"] = list(dict.fromkeys(args.edition))
-    if args.line:
-        f["lines"] = None if args.line == ["all"] else list(dict.fromkeys(args.line))
+    lines = f.get("lines")
+    note = ""
+    if args.line and "all" in args.line:      # every supported release, new ones too
+        lines = None
+    elif args.line:                           # added to those followed (or the first ones chosen)
+        lines = list(dict.fromkeys((lines or []) + args.line))
+    elif new and _choosable(e) and "stable" in f["channels"]:
+        lines = _supported_lines(eid, e, settings, f)      # the releases there are now, not new ones
+        if lines is None:
+            note = "\n(Its releases couldn't be looked up, so it follows every supported one, new ones too.)"
+    if args.drop_line:
+        if lines is None:
+            lines = _supported_lines(eid, e, settings, f)
+            if lines is None:
+                sys.exit(f"Couldn't look up {e['name']}'s releases. Name the ones to follow with --line.")
+        lines = [ln for ln in lines if ln not in args.drop_line]
+        if not lines and f["channels"] == ["stable"]:
+            sys.exit(f"That leaves no releases of {e['name']} to follow. To stop: ostracker unfollow {eid}")
+    f["lines"] = lines
     settings["follow"][eid] = f
     _settings.save_settings(settings)
-    lines = "every supported release line" if f.get("lines") is None else "lines " + ", ".join(f["lines"])
-    print(f"Following {e['name']}: {', '.join(f['channels'])} channel, editions {', '.join(f['editions'])}, {lines}.")
+    if lines is not None:
+        what = "releases " + ", ".join(lines)
+    else:
+        what = "every supported release, new ones too" if _choosable(e) else "the newest release"
+    print(f"Following {e['name']}: {', '.join(f['channels'])} channel, editions {', '.join(f['editions'])}, {what}.{note}")
+    if lines is not None:
+        print("Add a release with  --line N, drop one with  --drop-line N  (--line all: every supported one, new ones too).")
     return 0
 
 
@@ -197,8 +240,9 @@ def cmd_keep(args, settings):
         print(f"A release line without a count of its own keeps {_versions(settings['keep_default'])}. "
               "(Applied on the next update.)")
         return 0
-    if "/" not in args.line:
-        sys.exit("Give the entry and its release line, e.g.  ostracker keep debian/13 3")
+    if "/" not in args.line:                  # a whole entry: its lines without a count of their own
+        (eid, e), = _pick(_entries(), [args.line], settings)
+        args.line = eid
     if args.count == "default":
         settings["keep"].pop(args.line, None)
         what = f"what lines without a count of their own keep: {_versions(settings.get('keep_default'))}"
@@ -211,7 +255,8 @@ def cmd_keep(args, settings):
         settings["keep"][args.line] = int(args.count)
         what = f"the last {args.count} old version(s)"
     _settings.save_settings(settings)
-    print(f"{args.line} keeps {what}. (Applied on the next update.)")
+    who = args.line if "/" in args.line else f"{args.line} (its lines without a count of their own)"
+    print(f"{who} keeps {what}. (Applied on the next update.)")
     return 0
 
 
@@ -452,11 +497,12 @@ def main(argv=None):
     s.add_argument("id")
     s.add_argument("--edition", action="append", help="an edition to download (repeat for more)")
     s.add_argument("--channel", action="append", choices=_lists.CHANNELS, help="stable, testing or rolling")
-    s.add_argument("--line", action="append", help="only this release line (repeat; 'all' = every supported line)")
+    s.add_argument("--line", action="append", help="follow this release too (repeat; 'all' = every supported one, new ones too)")
+    s.add_argument("--drop-line", action="append", metavar="LINE", help="stop following this release (repeat)")
     s = sub.add_parser("unfollow", help="stop following an entry (its files stay)")
     s.add_argument("id")
     s = sub.add_parser("keep", help="how many old versions a release line keeps")
-    s.add_argument("line", metavar="ID/LINE|default|ended", nargs="?")
+    s.add_argument("line", metavar="ID/LINE|ID|default|ended", nargs="?")
     s.add_argument("count", metavar="N|all|default|yes|no", nargs="?")
     s = sub.add_parser("frequency", help="how often a rolling build is downloaded")
     s.add_argument("id")

@@ -88,8 +88,8 @@ def _lines(eid, folder):
 
 
 def trim_folder(eid, folder, settings, dry_run=False):
-    """Apply the keep counts (settings.keep_count: the line's own, else keep_default; an ended
-    line keeps everything while keep_ended is on) to each release line's _archive in an entry's
+    """Apply the keep counts (settings.keep_count: the line's own, else the entry's, else
+    keep_default; an ended line keeps everything while keep_ended is on) to each release line's _archive in an entry's
     folder. Returns [(line, version, bytes)] removed (with dry_run: that would be)."""
     folder = Path(folder)
     out = []

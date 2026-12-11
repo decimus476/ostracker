@@ -173,7 +173,7 @@ Each kind can have a folder of its own (a setting), as in Emu Tracker.
 - An Unraid template goes in the maintainer's `unraid-templates` repository once the image exists.
 - Windows and pfSense (import only) can only be reported as "new version available" there.
 
-## Web app (0.4.0)
+## Web app (0.5.0)
 
 Decided December 10, 2026: a web app first, instead of a desktop app (which may come later; see
 Ideas).
@@ -229,7 +229,7 @@ made for a desktop window. The web app's screens, built on it, were approved on 
 - [x] The first list approved (below; more entries will be added later)
 - [x] `definitions/os.json`: format, validation, signing keys in `definitions/keys/`,
       `scripts/format_list.py` (42 entries in, the approved list complete for 0.1, elementary OS
-      coming with import in 0.6.0)
+      coming with import in 0.7.0)
 - [x] Folders: the layout above, folders of their own per kind (`settings.json` `folders`,
       `ostracker folder --kind <kind> <path>`, moving what's there with `--move`)
 - [x] Archiving into `_archive/<version>/` folders, with that version's checksum files
@@ -271,7 +271,15 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       and `keep_ended` (a line past its end of life keeps its last release), in settings.json
       and `ostracker keep default|ended`
 
-### 0.4.0: web app (0.3.0 until December 10, 2026, when the keep settings came first)
+### 0.4.0: choosing releases and keep counts per system
+
+- [x] For the web app's Follow page (December 11, 2026): a keep count per system
+      (`keep["ubuntu"]`, `ostracker keep ubuntu 2`; its new release lines get it too), and
+      `ostracker follow` choosing releases as the page does: a system with end-of-life dates
+      follows the releases it has when you start, `--line` adds one, `--drop-line` removes
+      one, `--line all` is every supported release, new ones too
+
+### 0.5.0: web app (0.3.0, then 0.4.0, until settings it needed came first)
 
 - [x] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's
       frame: sign-in, settings, the Docker image, the release workflow)
@@ -279,16 +287,16 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       lines and files, following, the download queue, Settings
 - [ ] Image, README, Unraid template in `unraid-templates`
 
-### 0.5.0: macOS
+### 0.6.0: macOS
 
 - [ ] Apple's catalog (full installers), restore images (IPSW), the device list
 
-### 0.6.0: Windows and import
+### 0.7.0: Windows and import
 
 - [ ] Version and checksum tracking from Microsoft's pages, languages, `import`
 - [ ] pfSense CE, if it has a download page; elementary OS (a link to its download page)
 
-### 0.7.0: Mobile
+### 0.8.0: Mobile
 
 - [ ] GrapheneOS, LineageOS, /e/OS, CalyxOS, postmarketOS, Ubuntu Touch, for listed devices
 
@@ -325,7 +333,7 @@ Server, Bazzite, openSUSE Aeon.
 | CachyOS | rolling (monthly ISOs) | sha256 + GPG | check |
 | Pop!_OS | stable | sha256 | check: signature |
 | Zorin OS | stable | sha256 | Core (the default), Lite and Education; not Pro (paid); checksums: the mirrors' SHA256SUMS.txt (matches the help page; unsigned) |
-| elementary OS | stable | none published | import only, like Windows: a link to its download page (0.6.0) |
+| elementary OS | stable | none published | import only, like Windows: a link to its download page (0.7.0) |
 | MX Linux | stable | sha256 + GPG | SourceForge |
 | NixOS | stable, rolling (unstable) | sha256 | no signature |
 | Alpine Linux | stable | sha256 + GPG | latest-releases.yaml |
@@ -371,7 +379,7 @@ Server, Bazzite, openSUSE Aeon.
 | Entry | Checks | Notes |
 |---|---|---|
 | OPNsense | sha256 + OpenSSL signature | |
-| pfSense CE | import only | only if a download page exists (0.6.0) |
+| pfSense CE | import only | only if a download page exists (0.7.0) |
 
 ### Left out on purpose
 

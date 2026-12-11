@@ -324,6 +324,21 @@ class Update(unittest.TestCase):
         self.assertFalse((self.folder / "13" / "_archive").exists())
         self.assertIn("removed old version(s) 13.7.0 (keeping no old versions)", o.note)
 
+    def test_entry_count(self):
+        # an entry's own count: for its lines without one, before keep_default; a line's own wins
+        self.settings.update(keep_default=None, keep={"debian": 0})
+        self.assertEqual(T.keep_count(self.settings, "debian", "13"), 0)
+        self.assertEqual(T.keep_count(self.settings, "debian", "14"), 0)          # a new line too
+        self.assertIsNone(T.keep_count(self.settings, "fedora", "43"))
+        self.assertIsNone(T.keep_count(self.settings, "debian", "12", ended=True))  # keep_ended
+        self.settings["keep"]["debian/13"] = 2
+        self.assertEqual(T.keep_count(self.settings, "debian", "13"), 2)
+        self.settings["keep"] = {"debian": 0}
+        self.update()
+        self.publish("13.8.0")
+        p, (o,) = self.update()
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+
     def test_own_count_wins_over_the_default(self):
         self.settings.update(keep_default=0, keep={"debian/13": None})        # null: every old version
         self.update()
@@ -484,6 +499,34 @@ class Update(unittest.TestCase):
         self.assertFalse((self.folder / "13" / "_archive").exists())
         self.assertIn("No downloaded files", self.cli("verify", "fedora"))
 
+    def test_follow_command_releases(self):
+        # with end-of-life dates: the supported releases there are now, not new ones; --line
+        # adds, --drop-line removes, --line all is every supported release, new ones too
+        self.publish("12.9.0")                                   # 12 ended in 2001: not offered
+        self.publish("14.1.0")                                   # no date yet: the newest, offered
+        entries = {"debian": self.entry}
+        with mock.patch.object(sys.modules["ostracker.cli"], "_entries", lambda: entries):
+            self.settings["follow"] = {}
+            self.assertEqual(self.cli("follow", "debian"), 0)
+            self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["14", "13"])
+            self.settings = T.load_settings()
+            self.assertEqual(self.cli("follow", "debian", "--drop-line", "14"), 0)
+            self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["13"])
+            self.settings = T.load_settings()
+            self.assertEqual(self.cli("follow", "debian", "--line", "14"), 0)
+            self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["13", "14"])
+            self.settings = T.load_settings()
+            self.assertIn("no releases", self.cli("follow", "debian", "--drop-line", "13", "--drop-line", "14"))
+            self.assertEqual(self.cli("follow", "debian", "--line", "all"), 0)
+            self.assertIsNone(T.load_settings()["follow"]["debian"]["lines"])
+            self.settings = T.load_settings()
+            self.assertEqual(self.cli("follow", "debian", "--edition", "dvd"), 0)   # other changes: as it was
+            self.assertIsNone(T.load_settings()["follow"]["debian"]["lines"])
+            self.settings["follow"] = {}
+            del self.entry["eol"]                                # no dates: the newest release
+            self.assertEqual(self.cli("follow", "debian"), 0)
+            self.assertIsNone(T.load_settings()["follow"]["debian"]["lines"])
+
     def test_keep_command(self):
         self.assertEqual(self.cli("keep", "default", "0"), 0)
         self.assertEqual(T.load_settings()["keep_default"], 0)
@@ -491,6 +534,12 @@ class Update(unittest.TestCase):
         self.assertEqual(T.load_settings()["keep"], {"debian/13": None})
         self.settings = T.load_settings()
         self.assertEqual(self.cli("keep", "debian/13", "default"), 0)
+        self.assertEqual(T.load_settings()["keep"], {})
+        self.settings = T.load_settings()
+        self.assertEqual(self.cli("keep", "debian", "2"), 0)                # a whole entry
+        self.assertEqual(T.load_settings()["keep"], {"debian": 2})
+        self.settings = T.load_settings()
+        self.assertEqual(self.cli("keep", "debian", "default"), 0)
         self.assertEqual(T.load_settings()["keep"], {})
         self.settings = T.load_settings()
         self.assertEqual(self.cli("keep", "ended", "no"), 0)
