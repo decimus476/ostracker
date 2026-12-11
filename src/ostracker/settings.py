@@ -12,7 +12,8 @@
      "keep_ended": true,                         a line past its end of life keeps its last files
      "frequency": {"archlinux": "monthly"}}      rolling builds: every / weekly / monthly / quarterly
 
-A fresh install follows nothing. "lines": null follows every supported line, or a list of lines.
+A fresh install follows nothing. "lines": null follows every supported line, or a list of lines;
+the word "newest" in the list follows the newest ready release too (process.pick_newest).
 
 Old versions: a fresh install keeps none (keep_default 0: a line's old version is deleted once
 its new one is downloaded). A settings file from before 0.3.0 has no keep_default and keeps

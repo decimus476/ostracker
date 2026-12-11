@@ -72,7 +72,11 @@ closed when everything passes). As in Emu Tracker:
   added per entry.
 - **Release lines.** Every supported line of the stable channel is followed (Debian 12 and 13).
   When a line reaches end of life, its current files move to its archive. Lines can be chosen per
-  entry.
+  entry. **Newest** (decided December 11, 2026, issue #1): follows only the newest supported
+  release, and moves to a new one once it has every followed edition on every followed CPU type
+  the release on disk had. Nothing is stored for it but the word in the lines list; a release it
+  moves past keeps its files (trim or delete remove them), and ticked releases are followed as
+  before.
 - **Old versions: a keep count per release line.** Set separately for each line (Debian 13 keeps
   3, Debian 12 keeps 1), else a default for every line. Decided on December 10, 2026 (for the
   web app's Follow page): a new setup's default is 0, so only the newest version of each line
@@ -174,7 +178,7 @@ Each kind can have a folder of its own (a setting), as in Emu Tracker.
 - An Unraid template goes in the maintainer's `unraid-templates` repository once the image exists.
 - Windows and pfSense (import only) can only be reported as "new version available" there.
 
-## Web app (0.5.0)
+## Web app (its own project)
 
 Decided December 10, 2026: a web app first, instead of a desktop app (which may come later; see
 Ideas).
@@ -280,7 +284,13 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       follows the releases it has when you start, `--line` adds one, `--drop-line` removes
       one, `--line all` is every supported release, new ones too
 
-### 0.5.0: web app (0.3.0, then 0.4.0, until settings it needed came first)
+### 0.5.0: Newest
+
+- [x] Newest (December 11, 2026, issue #1): `follow --line newest`, `explain` saying which release
+      it follows and what a newer one is missing, `list` showing it; the web app's Follow page
+      gets its tick box in ostracker-web 0.2.0
+
+### Web app (its own project; the work is tracked in ostracker-web's roadmap)
 
 - [x] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's
       frame: sign-in, settings, the Docker image, the release workflow)

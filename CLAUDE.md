@@ -180,6 +180,11 @@ maintainer (a fix there is a separate job in that repository).
   followed editions, under `development/rawhide/`; the newest compose's image there, checked
   against the folder's `*-CHECKSUM` (not signed: nightly composes aren't). The compose ID
   (`20261210.n.0`) is the version.
+- **Newest** (`"newest"` in a system's `lines`, `process.NEWEST`): `plan` fetches every supported
+  line, then `pick_newest` takes the newest stable release `missing_for` finds nothing missing in:
+  every followed edition on every followed CPU type the release on disk had (`current_newest`).
+  The rest of the stable releases are dropped unless ticked; numbered lines on other channels
+  follow the ticked ones plus Newest's. Nothing is stored; a release it moves past keeps its files.
 - **Board editions** (`"kind": "board"`) are followed whatever CPU types are chosen (`process.plan`:
   the fetcher is asked for all of the entry's CPU types, and a board file is kept whatever its CPU).
 - **Weak checks:** a file whose only check is MD5 or SHA-1 and no signature (OSMC) gets the note

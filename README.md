@@ -56,7 +56,9 @@ See [docs/roadmap.md](docs/roadmap.md) for the plan.
 - **The releases you choose.** Debian 13 and Debian 12, FreeBSD 15 and 14: each one is kept up
   to date until it reaches end of life (dates from [endoflife.date](https://endoflife.date) or
   from the list). Following a system starts with the releases it supports now; a new one is
-  added when you ask (or always, with `--line all`).
+  added when you ask (or always, with `--line all`). **Newest** (`--line newest`) follows only
+  the newest release and moves on by itself once a new one has every edition you follow; the
+  release it leaves keeps its files.
 - **CPU types:** x86-64, ARM64 and RISC-V 64, for the systems that publish them. Board images
   (Raspberry Pi, Vero) are downloaded when you follow that board's edition.
 - **Checks everything.** Each image is checked against the project's own checksum file, and
@@ -218,7 +220,8 @@ From source, write `python3 ostracker.py` where these examples say `ostracker`.
 | `folder [PATH]` | Show or set the main download folder. `--kind bsd PATH` gives a kind a folder of its own (`--move` moves what's there, `--default` puts it back). |
 | `cpu [TYPE ...]` | Show or set the CPU types to download: `x86-64` (the default), `arm64`, `riscv64`. |
 | `list` | Every system in the list, by kind and section, marking the ones you follow. |
-| `follow ID` | Follow a system, or change how: `--edition` (repeat for more), `--channel stable`/`testing`/`rolling` (repeat), `--line 13` (follow that release too; repeat), `--drop-line 12` (stop following it). A system with end-of-life dates (Ubuntu, Debian, Fedora...) follows the releases it has when you start following it, not new ones: add those with `--line`, or `--line all` for every supported release, new ones too. Others follow their newest release. Without options: its main edition, on its first channel. |
+| `follow ID` | Follow a system, or change how: `--edition` (repeat for more), `--channel stable`/`testing`/`rolling` (repeat), `--line 13` (follow that release too; repeat), `--drop-line 12` (stop following it), `--line newest` (the newest release, moving on by itself
+once a new one has every edition you follow; the one it leaves keeps its files). A system with end-of-life dates (Ubuntu, Debian, Fedora...) follows the releases it has when you start following it, not new ones: add those with `--line`, or `--line all` for every supported release, new ones too. Others follow their newest release. Without options: its main edition, on its first channel. |
 | `unfollow ID` | Stop following a system. Its files stay. |
 | `explain [ID ...] [--all]` | What an update would download, and why. `--all`: every channel and edition the system has, followed or not. |
 | `update [ID ...]` | Download what's new for the systems you follow (or only those named). `--dry-run` only says what it would do. |

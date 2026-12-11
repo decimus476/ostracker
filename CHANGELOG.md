@@ -5,6 +5,16 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- Newest: `ostracker follow ubuntu --line newest` follows a system's newest release and moves on
+  to the next one by itself (asked for in issue #1). It switches only once the new release has
+  every edition you follow, on every CPU type the release you have offered them for; until then
+  `explain` says what the new release is still missing. Releases it moves past keep their files
+  (remove them with `trim` or `delete`), and releases you ticked are followed as before.
+  `--drop-line newest` turns it off. A settings file that uses Newest needs this version or newer:
+  older ones ignore it.
+
 ## 0.4.0 (2026-12-11)
 
 - A keep count for a whole system: `ostracker keep ubuntu 2` keeps 2 old versions of each of
