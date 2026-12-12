@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.5.1 (2026-12-12)
 
 - Newest never goes back to an older release. Before, it could download a whole older release
   when the one you have was briefly missing from its mirror (while the mirror was updating), or
