@@ -709,6 +709,25 @@ class Newest(unittest.TestCase):
         self.assertIn("13", T.load_manifest(self.folder))
         self.assertTrue((self.folder / "14" / "debian-14.1.0-amd64-netinst.iso").is_file())
 
+    def test_newest_never_moves_back_when_the_current_release_vanishes(self):
+        # 14 downloaded; then its folder answers "not found" (a mirror sync): 13 isn't taken
+        self.put("14.1.0", ("netinst", "amd64"))
+        self.update()
+        self.assertFalse((self.folder / "13").exists())
+        for name in [n for n in self.server.files if n.startswith("/debian-cd/14.1.0/")]:
+            del self.server.files[name]
+        p = self.plan()
+        self.assertEqual((p.newest, self.stable(p)), ("", []))
+
+    def test_newest_stays_when_an_added_edition_is_only_in_an_older_release(self):
+        self.put("13.7.0", ("netinst", "amd64"), ("dvd", "amd64"))
+        self.put("14.1.0", ("netinst", "amd64"))
+        self.update()                                   # Newest: 14 (netinst)
+        self.settings["follow"]["debian"]["editions"] = ["netinst", "dvd"]
+        p = self.plan()
+        self.assertEqual(self.stable(p), ["14"])
+        self.assertEqual((p.newest, p.newest_waiting), ("14", [("14", ["dvd (x86-64)"])]))
+
     def test_newest_and_ticked_release(self):
         self.settings["follow"]["debian"]["lines"] = ["newest", "13"]
         self.put("14.1.0", ("netinst", "amd64"))

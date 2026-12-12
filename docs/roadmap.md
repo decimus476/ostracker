@@ -290,6 +290,24 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       it follows and what a newer one is missing, `list` showing it; the web app's Follow page
       gets its tick box in ostracker-web 0.2.0
 
+### 0.6.0: Newest, the loose ends (from the final review of 0.5.0)
+
+- [ ] `explain` says "Newest: nothing ready yet" when the stable source failed (the error is
+      above it, but the line misleads): say the check failed instead
+- [ ] Newest on a system whose stable channel isn't followed (FreeBSD on rolling only) follows
+      nothing and says nothing: `follow --line newest` should warn, or Newest follow the
+      numbered lines of the channels followed
+- [ ] With endoflife.date unreachable and no cached copy (a fresh install), only the newest line
+      is fetched, so Newest can't see the release on disk if it isn't the newest (the same as
+      following every release today)
+- [ ] ostracker-web: a check runs a second plan for Newest rows (`releases._available`), twice the
+      requests; a Newest check already sees every supported release
+- [ ] ostracker-web: "Show releases" on a Newest row saved from the command line lists only
+      Newest's pick and what's on disk until the next background check (`preview` records no
+      `available`; passed-over releases aren't listed either)
+- [ ] ostracker-web: the note beside Newest is blank when only a testing or rolling channel
+      failed and nothing is ready; it should say "nothing ready yet"
+
 ### Web app (its own project; the work is tracked in ostracker-web's roadmap)
 
 - [x] The `ostracker-web` repository, its roadmap and CLAUDE.md (starting from emutracker-web's

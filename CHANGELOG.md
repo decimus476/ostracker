@@ -5,6 +5,13 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- Newest never goes back to an older release. Before, it could download a whole older release
+  when the one you have was briefly missing from its mirror (while the mirror was updating), or
+  when you added an edition only an older release has. Now it stays on the release you have, and
+  `explain` says what that release is missing.
+
 ## 0.5.0 (2026-12-11)
 
 - Newest: `ostracker follow ubuntu --line newest` follows a system's newest release and moves on

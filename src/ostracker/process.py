@@ -157,18 +157,25 @@ def current_newest(manifest, lines):
 
 def pick_newest(p, editions, cpus, boards):
     """Newest's release: the newest stable release missing nothing (missing_for, measured against
-    the release Newest follows now), and the newer ones passed over: (line or "", [(line, missing)])."""
+    the release Newest follows now), and the newer ones passed over: (line or "", [(line, missing)]).
+    It never goes back past the release on disk: if that one lacks something now (an edition
+    added that only an older release has) Newest stays on it, and if it isn't listed at all (a
+    mirror being synced) Newest picks nothing this time."""
     stable = sorted((r for r, _ in p.releases if r.channel == "stable" and r.line[:1].isdigit()),
                     key=lambda r: _sources.version_key(r.line), reverse=True)
     have = {r.line: offered(r) for r in stable}
-    reference = have.get(current_newest(p.manifest, list(have)))
+    on_disk = current_newest(p.manifest, [ln for ln in p.manifest if ln[:1].isdigit()
+                                          and p.manifest[ln].get("channel", "stable") == "stable"])
+    reference = have.get(on_disk)
+    if on_disk:
+        stable = [r for r in stable if _sources.version_key(r.line) >= _sources.version_key(on_disk)]
     waiting = []
     for r in stable:
         missing = missing_for(have[r.line], editions, cpus, boards, reference)
         if not missing:
             return r.line, waiting
         waiting.append((r.line, missing))
-    return "", waiting
+    return (on_disk if on_disk in have else ""), waiting
 
 
 def todo(p, release, wanted):

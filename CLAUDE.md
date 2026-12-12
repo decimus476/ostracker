@@ -185,6 +185,8 @@ maintainer (a fix there is a separate job in that repository).
   every followed edition on every followed CPU type the release on disk had (`current_newest`).
   The rest of the stable releases are dropped unless ticked; numbered lines on other channels
   follow the ticked ones plus Newest's. Nothing is stored; a release it moves past keeps its files.
+  It never goes back past the newest stable line on disk: if that line lacks something it stays
+  on it, and if the mirror doesn't list it (mid-sync) it picks nothing that run.
 - **Board editions** (`"kind": "board"`) are followed whatever CPU types are chosen (`process.plan`:
   the fetcher is asked for all of the entry's CPU types, and a board file is kept whatever its CPU).
 - **Weak checks:** a file whose only check is MD5 or SHA-1 and no signature (OSMC) gets the note
