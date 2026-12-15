@@ -187,10 +187,14 @@ def fetch_mirror(eid, entry, channel, spec, want):
             if base is None:
                 merged[(r.line, r.channel)] = r
                 continue
+            for a in base.assets:                 # each file keeps its own group's version
+                a.version = a.version or base.version
             for a in r.assets:
                 a.version = a.version or r.version
             base.assets += r.assets
             base.key += "+" + r.key
+            if version_key(r.version) > version_key(base.version):   # the line's newest build
+                base.version = r.version
     return list(merged.values())
 
 

@@ -184,7 +184,7 @@ def cmd_follow(args, settings):
         lines = None
     elif args.line:                           # added to those followed (or the first ones chosen)
         lines = list(dict.fromkeys((lines or []) + args.line))
-    elif new and _choosable(e) and "stable" in f["channels"]:
+    elif new and _choosable(e) and "stable" in f["channels"] and not args.drop_line:
         lines = _ask_lines(e, _supported_lines(eid, e, settings, f))    # none chosen for you
     if args.drop_line:
         if lines is None:
@@ -245,7 +245,7 @@ def _ask_lines(e, supported):
         if not answer:
             sys.exit("Nothing followed.")
         words = [w for w in re.split(r"[\s,]+", answer) if w]
-        if "all" in words:
+        if any(w.lower() == "all" for w in words):
             return None
         chosen = []
         for w in words:

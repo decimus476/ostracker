@@ -411,8 +411,14 @@ class Sources(unittest.TestCase):
         e = self.entry(spec, [{"id": "desktop", "match": r"desktop.*\.iso$"}, {"id": "handheld", "match": r"handheld.*\.iso$"}])
         (r,) = self.fetch(e, spec, channel="rolling")
         self.assertEqual(r.version, "261123")
-        self.assertEqual(self.names(r), [("desktop", "x86-64", "cachyos-desktop-linux-261123.iso", ""),
+        self.assertEqual(self.names(r), [("desktop", "x86-64", "cachyos-desktop-linux-261123.iso", "261123"),
                                          ("handheld", "x86-64", "cachyos-handheld-linux-260628.iso", "260628")])
+        # a newer handheld build alone is a new version of the line (the frequency check sees it)
+        self.serve("/handheld/261201/cachyos-handheld-linux-261201.iso", "/handheld/261201/cachyos-handheld-linux-261201.iso.sha256")
+        (r,) = self.fetch(e, spec, channel="rolling")
+        self.assertEqual(r.version, "261201")
+        self.assertEqual(self.names(r), [("desktop", "x86-64", "cachyos-desktop-linux-261123.iso", "261123"),
+                                         ("handheld", "x86-64", "cachyos-handheld-linux-261201.iso", "261201")])
         with self.assertRaises(T.ListError):
             T.check_spec("x", dict(spec, source="mirror", versions=[dict(https[0], editions="desktop")]))
 

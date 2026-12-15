@@ -5,6 +5,18 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- Mirrors: pausing, cancelling or removing a download in the web app stops it at once, instead
+  of starting it again on another server.
+- Mirrors: if the mirror choice can't be saved (a full or read-only disk), the download uses the
+  official server instead of stopping the whole update.
+- CachyOS: a new Handheld Edition build alone now waits for the download frequency you set, and
+  the newest version of either edition is the one recorded.
+- `follow ID --drop-line N` on a system you don't follow yet follows every other supported
+  release again without asking (it works without a terminal, as in `docker exec`).
+- "Follow which?" accepts `All` in any letter case.
+
 ## 0.6.0 (2026-12-15)
 
 - **Mirrors.** 26 systems whose projects have official mirrors now list them: Debian, Ubuntu,

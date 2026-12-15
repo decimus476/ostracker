@@ -281,6 +281,7 @@ def _download_from(p, a, base, line_dir, progress, settings=None):
     def name(b):
         return _mirrors.base_name(p.entry, b) if b else f"{_mirrors.official_host(p.entry)} (official)"
     current, last = base, None
+    progress = _Watched(progress)
     for _ in range(_mirrors.FAILOVER_CANDIDATES + _mirrors.SLOW_SWITCHES + 2):
         settle = len(slow) > _mirrors.SLOW_SWITCHES or (current in slow)
         url = _mirrors.mirror_url(p.entry, current, a.url) if current else a.url
@@ -291,6 +292,8 @@ def _download_from(p, a, base, line_dir, progress, settings=None):
             slow[current] = e.speed
             why = f"{_files.human(e.speed)}/s, below the minimum of {_files.human(limit)}/s"
         except Exception as e:
+            if progress.raised is e:             # the caller stopping it (the web app's Pause,
+                raise                            # Cancel, Remove): not the server's fault
             last = e
             why = str(e)
         tried.append(current)
@@ -307,6 +310,26 @@ def _download_from(p, a, base, line_dir, progress, settings=None):
         _logs.LOG.warning(f"{p.eid}: {a.name}: switched to {name(nxt)} for this download")
         current = nxt
     raise last or RuntimeError("no server could deliver it")
+
+
+class _Watched:
+    """The progress object, noting what its own methods raise: that's the caller stopping the
+    download (the web app's Pause, Cancel, Remove), which no other server would get past."""
+    def __init__(self, progress):
+        self._progress, self.raised = progress, None
+
+    def __getattr__(self, attr):
+        value = getattr(self._progress, attr)
+        if not callable(value):
+            return value
+
+        def call(*args, **kw):
+            try:
+                return value(*args, **kw)
+            except BaseException as e:
+                self.raised = e
+                raise
+        return call
 
 
 def _timed(a, line_dir, progress, **kw):
@@ -380,7 +403,13 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
             out.failed += [(a.name, problem) for a in ready]
             return out
         delivered = {}                       # (edition, cpu) -> the file delivered for it
-        base = _mirrors.choose_mirror(p.eid, p.entry, settings, [a.url for a in ready]) if ready else ""
+        base = ""
+        if ready:
+            try:
+                base = _mirrors.choose_mirror(p.eid, p.entry, settings, [a.url for a in ready])
+            except Exception as e:                  # e.g. the mirror cache can't be written
+                _logs.LOG.warning(f"{p.eid}: choosing a mirror failed ({e}): using the official server")
+                print(f"  {p.entry['name']}: choosing a mirror failed ({e}): using the official server", flush=True)
         if base:
             print(f"  {p.entry['name']}: downloading from {_mirrors.base_name(p.entry, base)}", flush=True)
         with progress_cls([a.size or 0 for a in ready]) as progress:

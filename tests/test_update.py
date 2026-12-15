@@ -593,6 +593,34 @@ class Update(unittest.TestCase):
         self.assertEqual((self.folder / "13" / "debian-13.7.0-amd64-netinst.iso").read_bytes(), image("13.7.0"))
         self.assertEqual(self.settings["mirror"], {"debian": "127.0.0.1"})  # the choice stays
 
+    def test_pause_stops_at_once_instead_of_switching_servers(self):
+        # the web app's Pause, Cancel and Remove raise from the progress object: that stops the
+        # download, it isn't a server failing (no other server is tried)
+        self.with_mirrors()
+        self.settings.update(mirror_mode="manual", mirror={"debian": "127.0.0.1"})
+
+        class Stop(Exception):
+            pass
+
+        class Stopping(Quiet):
+            def update(self, *a, **kw):
+                raise Stop("cancelled")
+        with mock.patch.object(T, "probe_mirror", side_effect=AssertionError("timed")), \
+                mock.patch.object(T, "mirror_base", lambda e, h: self.base + "/near/debian-cd/"):
+            p = T.plan("debian", self.entry, self.settings, self.root)
+            (o,) = T.run(p, self.settings, self.root, progress_cls=Stopping)
+        self.assertTrue(o.failed and "cancelled" in o.failed[0][1])
+        isos = [r for r in self.server.requests if r.endswith(".iso")]
+        self.assertEqual(isos, ["/near" + self.ISO])                     # only the pick, once
+
+    def test_a_mirror_choice_that_fails_uses_the_official_server(self):
+        self.with_mirrors()
+        with mock.patch.object(T, "_write_mirror_cache", side_effect=OSError("read-only")), \
+                mock.patch.object(T, "probe_mirror", lambda url, tries=None: 0.1):
+            _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn(self.ISO, self.server.requests)
+
     def test_official_mode_is_the_default(self):
         self.with_mirrors()
         self.settings.pop("mirror_mode")
@@ -671,6 +699,18 @@ class Update(unittest.TestCase):
                 stdin.isatty.return_value = True
                 self.assertEqual(T.main(["follow", "debian"]), 0)
             self.assertEqual(asked.call_count, 2)                # 15 isn't one: asked again
+            self.settings = T.load_settings()
+            del self.settings["follow"]["debian"]
+            T.save_settings(self.settings)
+            with mock.patch.object(sys, "stdin") as stdin, mock.patch("builtins.input", side_effect=["All", ""]):  # a second ask ends, not loops
+                stdin.isatty.return_value = True
+                self.assertEqual(T.main(["follow", "debian"]), 0)
+            self.assertIsNone(T.load_settings()["follow"]["debian"]["lines"])     # All, any letter case
+            # --drop-line on a system not followed yet: every supported release but that one, unasked
+            self.settings = T.load_settings()
+            del self.settings["follow"]["debian"]
+            self.assertEqual(self.cli("follow", "debian", "--drop-line", "13"), 0)
+            self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["14"])
             self.settings = T.load_settings()
             del self.settings["follow"]["debian"]
             T.save_settings(self.settings)

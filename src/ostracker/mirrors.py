@@ -18,11 +18,14 @@ mirror near you (Fedora's download.fedoraproject.org), which is then one of the 
 server, so a mirror can't change what's accepted.
 
 How the mirror is chosen (settings.json "mirror_mode", the same for every system):
-    "geoip"     (the default) automatic: where you are by GeoIP (GEOIP_SERVICES, kept
-                LOCATION_KEEP_DAYS days; the time zone's place if none answers), then the
-                MIRROR_CANDIDATES nearest mirrors and the official server are timed (HEAD
-                requests) and the fastest that has the file is used, kept MIRROR_KEEP_DAYS days
+    "official"  (the default) the official server: no mirror, nothing timed, nothing sent anywhere
+    "geoip"     automatic: where you are by GeoIP (GEOIP_SERVICES, kept LOCATION_KEEP_DAYS days;
+                the time zone's place if none answers), then the MIRROR_CANDIDATES nearest
+                mirrors and the official server are timed (HEAD requests) and the fastest that
+                has the file is used, kept MIRROR_KEEP_DAYS days
     "timezone"  the same, with the place of your time zone (zone.tab): nothing is sent anywhere
+    "region"    the fastest of a continent's mirrors (settings.json "mirror_region", else your
+                time zone's continent): up to REGION_CANDIDATES of them are timed
     "manual"    your pick per system (settings.json "mirror": {"debian": "ftp.fau.de"}); a system
                 without a pick uses the official server. Regions (continents) come from your
                 time zone.
@@ -30,7 +33,11 @@ How the mirror is chosen (settings.json "mirror_mode", the same for every system
 Failover: when a download from the chosen server fails (or doesn't match the official checksum),
 that one file comes from the fastest server that works: the mirrors near you (your continent's,
 nearest first) and the official server, timed then and tried fastest first. The official
-server is used only when it's the fastest. Your choice stays; the switch is logged.
+server is used only when it's the fastest. With a minimum speed (settings.json
+"mirror_min_speed", MB/s), a server that stays below it for a while is switched the same way;
+after SLOW_SWITCHES servers too slow, the file finishes from the fastest one seen. Your choice
+stays; each switch is logged. A download you stop yourself (the web app's Pause, Cancel,
+Remove) stops at once.
 
 Speeds for the pickers (the web app's Mirrors pop-up, `ostracker mirror <id>`): every mirror of a
 system is asked for one current file (`measure_speeds`), kept in the cache's mirror_speeds.json.
