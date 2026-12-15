@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.6.2 (2026-12-15)
 
 - Fixed: an update could fail with "Directory not empty" while removing an old version over the
   keep count (on a network or Unraid share, a file someone had open in it leaves a hidden file
