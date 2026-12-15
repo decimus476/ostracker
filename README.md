@@ -89,12 +89,37 @@ where its images are published: a download server's folders, the project's own r
 for the newest version of each release line, and sorts the files into the entry's editions and
 CPU types by their names. Nothing comes from unofficial mirrors.
 
+**Mirrors.** Many projects publish their images on official mirrors around the world (Debian,
+Ubuntu, Fedora, Arch, openSUSE, NetBSD, OpenBSD, SourceForge...). The list holds each one's official
+mirrors with their country and location, plus the project's own server or redirect. How the
+mirror is chosen is one setting for every system:
+
+- **Official** (the default): each project's own address, as always.
+- **Region**: the fastest mirror in a region you choose (Europe, North America...).
+- **GeoIP** and **Time zone**: the fastest mirror near you, found from your internet address,
+  or from your time zone without sending anything anywhere.
+- **Manual**: you pick a mirror per system (`ostracker mirror debian ftp.fau.de`, or Mirrors on
+  the web app's Follow page). A system without a pick uses the official server.
+
+The automatic choices time a few candidates and the official server, use the fastest, and
+remember it for a week. Only images come from a mirror: checksum files and signatures always
+come from the official server, so a mirror can't slip in a changed file. If a download fails,
+or its copy doesn't match, that one file comes from the fastest other server your choice
+allows (the official server only if it's the fastest). You can also set a **minimum download
+speed** (`ostracker mirror slow 2` for 2 MB/s): a download that stays below it for 30 seconds
+moves to the fastest other server and carries on where it stopped. If none is fast enough after
+3 tries, it finishes from the fastest one it found: a slow server never stops a download.
+Your choice stays, and every switch is written to the log.
+
 **Checks.** The checksum file and its signature come from the project's own servers. The
 signature is checked with `sqv` or `gpg` (or `signify` for OpenBSD, `openssl` for OPNsense),
 using only the key stored in the list for that system. If none of those programs is installed,
 the file is still checked against its checksum and the signature is noted as "not checked".
 A few projects publish no signature, or only an MD5 checksum (OSMC): the list says so, and so
-does OS Tracker. An image with no published checksum at all isn't downloaded.
+does OS Tracker. An image with no published checksum at all isn't downloaded, with one
+exception: SteamOS, which Valve publishes without any checksum. It's marked **NOT VERIFIED**,
+following it asks first, and its SHA-256 is recorded at download so `verify` can still catch
+damage later.
 
 **Your download folder.** You choose one folder. Inside it, each kind of system has a folder,
 then each system, then each release line:
@@ -220,7 +245,7 @@ From source, write `python3 ostracker.py` where these examples say `ostracker`.
 | `folder [PATH]` | Show or set the main download folder. `--kind bsd PATH` gives a kind a folder of its own (`--move` moves what's there, `--default` puts it back). |
 | `cpu [TYPE ...]` | Show or set the CPU types to download: `x86-64` (the default), `arm64`, `riscv64`. |
 | `list` | Every system in the list, by kind and section, marking the ones you follow. |
-| `follow ID` | Follow a system, or change how: `--edition` (repeat for more), `--channel stable`/`testing`/`rolling` (repeat), `--line 13` (follow that release too; repeat), `--drop-line 12` (stop following it), `--line newest` (the newest release, moving on by itself once a new one has every edition you follow; the one it leaves keeps its files). A system with end-of-life dates (Ubuntu, Debian, Fedora...) follows the releases it has when you start following it, not new ones: add those with `--line`, or `--line all` for every supported release, new ones too. Others follow their newest release. Without options: its main edition, on its first channel. |
+| `follow ID` | Follow a system, or change how: `--edition` (repeat for more), `--channel stable`/`testing`/`rolling` (repeat), `--line 13` (follow that release too; repeat), `--drop-line 12` (stop following it), `--line newest` (the newest release, moving on by itself once a new one has every edition you follow; the one it leaves keeps its files). A system with end-of-life dates (Ubuntu, Debian, Fedora...) asks which of its supported releases to follow, Newest included (in a script, name them with `--line`); new releases aren't followed until you add them with `--line`, or `--line all` for every supported release, new ones too. A NOT VERIFIED system (SteamOS) asks first; `--yes` skips that. Others follow their newest release. Without options: its main edition, on its first channel. |
 | `unfollow ID` | Stop following a system. Its files stay. |
 | `explain [ID ...] [--all]` | What an update would download, and why. `--all`: every channel and edition the system has, followed or not. |
 | `update [ID ...]` | Download what's new for the systems you follow (or only those named). `--dry-run` only says what it would do. |
@@ -228,6 +253,10 @@ From source, write `python3 ostracker.py` where these examples say `ostracker`.
 | `keep ID N` | How many old versions each release line of a system keeps, unless the line has a count of its own (`ostracker keep ubuntu 2`; new releases get it too; `default` removes it). |
 | `keep default N` | How many old versions a line without a count of its own keeps: `0` (keep none, a new setup's choice), a number, or `all`. A setup from before 0.3.0 keeps `all` until you change it. |
 | `keep ended yes\|no` | Whether a release line past its end of life keeps its last files (`yes`, the default) or follows the keep count like any other line (with `0`, its files are deleted). |
+| `mirror mode MODE` | How mirrors are chosen, for every system: `official` (the default), `region CONTINENT` (`EU`, `NA`, `SA`, `AS`, `OC` or `AF`), `geoip`, `timezone` or `manual`. Without a mode: the one in use. |
+| `mirror slow MB/s\|off` | Switch servers when a download stays below this speed for 30 seconds (`ostracker mirror slow 2`). Without a value: the setting and your recent download speed. Choose well below your connection's speed. |
+| `mirror [ID]` | Without an ID: the systems with mirrors and what each uses now. With one: its mirrors by continent (yours first), fastest first, with their countries. `--test` measures every one of them now. |
+| `mirror ID HOST\|official` | Your pick for a system (`ostracker mirror debian ftp.fau.de`), used in manual mode. |
 | `frequency ID WHEN` | How often a new rolling build is downloaded: `every`, `weekly`, `monthly` (the default) or `quarterly`. |
 | `verify [ID ...]` | Re-check every downloaded file against the checksum recorded when it was downloaded. |
 | `trim [ID ...]` | Apply the keep counts to the old versions now (`--dry-run` to see first). |
@@ -249,7 +278,14 @@ systemd timer or cron:
 - **Settings:** `settings.json` in `~/.config/ostracker/` (or `$XDG_CONFIG_HOME/ostracker/`):
   your download folder, what you follow, CPU types, keep counts and frequencies. The commands
   above change it; you can also edit it by hand.
-- **Cache:** `~/.cache/ostracker/`: end-of-life dates from endoflife.date (refreshed daily).
+- **Cache:** `~/.cache/ostracker/`: end-of-life dates from endoflife.date (refreshed daily),
+  where you are (`location.json`, a week), the mirror chosen per system (`mirrors.json`, a week)
+  the mirrors' measured speeds (`mirror_speeds.json`) and your last downloads' speeds
+  (`download_speeds.json`).
+- **GeoIP:** only in `geoip` mode, OS Tracker asks ipinfo.io (or ipapi.co if that fails) where your
+  public internet address is, about once a week, and uses only the rough place it answers
+  with. Those services see your address, as any website does. If you'd rather not, use
+  `ostracker mirror mode timezone` (your system's time zone, nothing sent), `region` or `manual`.
 - **Your images:** only in the download folder you chose.
 
 ---
@@ -279,9 +315,11 @@ project publishes no signature to check.
 | Arch Linux | rolling | x86-64 | yes |
 | CachyOS | rolling | x86-64 | yes |
 | CentOS Stream | rolling | x86-64, ARM64 | no |
+| Bazzite | stable | x86-64 | yes |
 | Debian | stable, rolling (weekly testing builds) | x86-64, ARM64, RISC-V | yes |
 | EndeavourOS | stable | x86-64 | yes |
 | Fedora | stable, testing (Beta), rolling (Rawhide) | x86-64, ARM64 | yes (Rawhide: no) |
+| Fedora Silverblue | stable, testing (Beta), rolling (Rawhide) | x86-64, ARM64 | yes (Rawhide: no) |
 | Gentoo | rolling | x86-64, ARM64 | yes |
 | Kali Linux | stable, rolling (weekly) | x86-64, ARM64 | yes |
 | Kubuntu | stable | x86-64 | yes |
@@ -296,6 +334,7 @@ project publishes no signature to check.
 | Pop!_OS | stable | x86-64, ARM64 | no |
 | Qubes OS | stable | x86-64 | yes |
 | Rocky Linux | stable | x86-64, ARM64 | yes |
+| SteamOS (Steam Deck recovery image) | stable | x86-64 | **NOT VERIFIED** (no checksum published) |
 | Tails | stable | x86-64 | yes |
 | Ubuntu | stable | x86-64 | yes |
 | Ubuntu MATE | stable | x86-64 | yes |

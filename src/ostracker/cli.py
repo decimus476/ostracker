@@ -12,6 +12,9 @@
     keep default N|all                 ... a line without a count of its own
     keep ended yes|no                  a line past its end of life keeps its last files
     frequency ID every|weekly|monthly|quarterly     how often a rolling build is downloaded
+    mirror mode official|geoip|timezone|region CONTINENT|manual   how mirrors are chosen
+    mirror slow MB/s|off                            switch servers when a download crawls
+    mirror [ID [HOST|official]] [--test]            a system's mirrors, or your pick for it
     explain [ID ...]                   what an update would download, without downloading
     update [ID ...] [--dry-run]        download what's new for followed entries
     verify [ID ...]                    check every downloaded file against its recorded checksum
@@ -157,6 +160,8 @@ def cmd_follow(args, settings):
     entries = _entries()
     (eid, e), = _pick(entries, [args.id], settings)
     new = eid not in settings["follow"]
+    if new and "unverified" in e:
+        _confirm_unverified(e, args.yes)
     f = settings["follow"].get(eid) or {"channels": [_lists.first_channel(e)],
                                         "editions": [_lists.main_edition(e)], "lines": None}
     if args.channel:
@@ -180,9 +185,7 @@ def cmd_follow(args, settings):
     elif args.line:                           # added to those followed (or the first ones chosen)
         lines = list(dict.fromkeys((lines or []) + args.line))
     elif new and _choosable(e) and "stable" in f["channels"]:
-        lines = _supported_lines(eid, e, settings, f)      # the releases there are now, not new ones
-        if lines is None:
-            note = "\n(Its releases couldn't be looked up, so it follows every supported one, new ones too.)"
+        lines = _ask_lines(e, _supported_lines(eid, e, settings, f))    # none chosen for you
     if args.drop_line:
         if lines is None:
             lines = _supported_lines(eid, e, settings, f)
@@ -203,6 +206,57 @@ def cmd_follow(args, settings):
         print("Add a release with  --line N, drop one with  --drop-line N  (--line newest: the newest release,"
               " moving on by itself; --line all: every supported one, new ones too).")
     return 0
+
+
+def _confirm_unverified(e, yes):
+    """Following a NOT VERIFIED system (SteamOS) asks first."""
+    u = e["unverified"]
+    print(f"NOT VERIFIED: {u['why']}\n  Official download: {u['download']}\n  Valve's page: {u['page']}")
+    if yes:
+        return
+    if not sys.stdin.isatty():
+        sys.exit(f"To follow {e['name']} anyway, add --yes.")
+    try:
+        answer = input(f"Follow {e['name']} anyway? [y/N] ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer not in ("y", "yes"):
+        sys.exit("Not followed.")
+
+
+def _ask_lines(e, supported):
+    """Which of an entry's supported releases to follow, asked (following doesn't choose them
+    for you). A list of lines, or None for every supported one, new ones too."""
+    if not supported:
+        sys.exit(f"Couldn't look up {e['name']}'s releases. Name the ones to follow with --line.")
+    if not sys.stdin.isatty():
+        sys.exit(f"{e['name']}'s supported releases: {', '.join(supported)}. Choose with --line "
+                 f"(repeat for more; --line all = every supported one, new ones too).")
+    print(f"{e['name']}'s supported releases:")
+    for i, ln in enumerate(supported, 1):
+        print(f"  {i}) {ln}")
+    while True:
+        try:
+            answer = input("Follow which? Numbers or names, separated by spaces or commas "
+                           "('all' = every supported one, new ones too): ").strip()
+        except EOFError:
+            answer = ""
+        if not answer:
+            sys.exit("Nothing followed.")
+        words = [w for w in re.split(r"[\s,]+", answer) if w]
+        if "all" in words:
+            return None
+        chosen = []
+        for w in words:
+            if w.isdigit() and 1 <= int(w) <= len(supported):
+                chosen.append(supported[int(w) - 1])
+            elif w in supported:
+                chosen.append(w)
+            else:
+                print(f"  {w} isn't one of them.")
+                break
+        else:
+            return list(dict.fromkeys(chosen))
 
 
 def cmd_unfollow(args, settings):
@@ -272,6 +326,113 @@ def cmd_frequency(args, settings):
     return 0
 
 
+MODE_NAMES = {"official": "official (each project's own address, as always)",
+              "geoip": "GeoIP (automatic: the fastest mirror near where your internet address is)",
+              "timezone": "time zone (automatic: the fastest mirror near your time zone's city; nothing sent anywhere)",
+              "region": "region (automatic: the fastest mirror in the region you chose)",
+              "manual": "manual (your pick per system; without one, the official server)"}
+MODES_HELP = "official|geoip|timezone|region CONTINENT|manual"
+
+
+def cmd_mirror(args, settings):
+    if args.id == "slow":
+        if args.choice:
+            if args.choice == "off":
+                settings["mirror_min_speed"] = None
+            else:
+                try:
+                    value = float(args.choice)
+                except ValueError:
+                    value = -1
+                if not 0 < value <= 10_000:
+                    sys.exit("Give a speed in MB/s (2, or 0.5) or off.")
+                settings["mirror_min_speed"] = value
+            _settings.save_settings(settings)
+        limit = _mirrors.min_speed(settings)
+        print("Switching servers when a download crawls: "
+              + (f"below {limit / 1e6:g} MB/s for {_mirrors.SLOW_WINDOW} s" if limit else "off"))
+        typical = _mirrors.typical_download_speed()
+        if typical:
+            print(f"  Your recent downloads: typically {typical / 1e6:.1f} MB/s.")
+        print("  Pick something well below your connection's speed (a quarter of it is a good start).\n"
+              "  Set too high, every download switches servers, then finishes from the fastest it\n"
+              f"  found (after {_mirrors.SLOW_SWITCHES} others): a slow server never stops a download.")
+        return 0
+    if args.id == "mode":
+        if args.choice:
+            if args.choice not in _mirrors.MODES:
+                sys.exit(f"Give one of: {MODES_HELP}")
+            if args.choice == "region":
+                region = (args.extra or "").upper()
+                if region not in _mirrors.CONTINENTS:
+                    sys.exit("Give the region too: " + ", ".join(f"{k} ({v})" for k, v in _mirrors.CONTINENTS.items()
+                                                                if k != "AN"))
+                settings["mirror_region"] = region
+            settings["mirror_mode"] = args.choice
+            _settings.save_settings(settings)
+        mode = _mirrors.mirror_mode(settings)
+        print(f"Mirrors: {MODE_NAMES[mode]}")
+        if mode == "region":
+            print(f"  Region: {_mirrors.CONTINENTS.get(_mirrors.mirror_region(settings), 'not known')}")
+        elif mode in ("geoip", "timezone"):
+            place = _mirrors.find_location(settings, fresh=bool(args.choice), online=mode == "geoip")
+            if place:
+                print(f"  You: {place[0]:.2f}, {place[1]:.2f}, from {place[2]}"
+                      + (f", {_mirrors.CONTINENTS.get(_mirrors.continent_of(place[3]), '')}" if place[3] else ""))
+            else:
+                print("  Where you are isn't known (set TZ for the time zone): the official servers are used.")
+        return 0
+    entries = _entries()
+    if not args.id:
+        mode = _mirrors.mirror_mode(settings)
+        print(f"Mirrors: {MODE_NAMES[mode]}.  Change with: ostracker mirror mode {MODES_HELP}\n")
+        for eid, e in entries.items():
+            if _mirrors.entry_mirrors(e):
+                mark = "*" if eid in settings["follow"] else " "
+                host, how = _mirrors.in_use(eid, e, settings)
+                print(f"  {mark} {eid:<20} {len(_mirrors.entry_mirrors(e)):>3} mirrors   {host or '-'} ({how})")
+        print("\n* = followed.  A system's mirrors: ostracker mirror <id>")
+        return 0
+    (eid, e), = _pick(entries, [args.id], settings)
+    if not _mirrors.entry_mirrors(e):
+        sys.exit(f"{e['name']} has no mirrors in the list: its images come from its own servers.")
+    if args.choice:
+        choice = args.choice.lower()
+        if choice != _mirrors.OFFICIAL and not _mirrors.mirror_base(e, choice):
+            sys.exit(f"{e['name']} has no mirror {choice}. See them with: ostracker mirror {eid}")
+        settings.setdefault("mirror", {})[eid] = choice
+        _settings.save_settings(settings)
+        print(f"{e['name']}: {choice} picked.")
+        if _mirrors.mirror_mode(settings) != "manual":
+            print("  Picks are used in manual mode: ostracker mirror mode manual")
+    if args.test:
+        try:
+            url = _mirrors.probe_link(eid, e, settings)
+        except RuntimeError as err:
+            sys.exit(str(err).capitalize())
+        print(f"Timing {len(_mirrors.entry_mirrors(e)) + 1} servers with {url.rsplit('/', 1)[-1]}...", flush=True)
+        _mirrors.measure_speeds(eid, e, url)
+    host, how = _mirrors.in_use(eid, e, settings)
+    print(f"{e['name']}: {host or '-'} ({how}); mirrors: {MODE_NAMES[_mirrors.mirror_mode(settings)].split(' (')[0]}")
+    print("  Images only: checksum files and signatures always come from the official server.")
+    speeds = _mirrors.saved_speeds(eid)
+    times = speeds.get("times") or {}
+    pick = _mirrors.mirror_pick(settings, eid)
+
+    def ms(t):
+        return "no answer" if t is None else f"{t * 1000:.0f} ms"
+    print(f"\n  {'>' if pick == _mirrors.OFFICIAL else ' '} {_mirrors.official_label(e)}"
+          + (f"   {ms(times.get(_mirrors.OFFICIAL))}" if times else ""))
+    for continent, rows in _mirrors.mirror_groups(e, settings, times):
+        print(f"\n  {continent}")
+        for h, country, t in rows:
+            print(f"  {'>' if h == pick else ' '} {h:<40} {country}   {ms(t) if times else ''}")
+    when = speeds.get("when", "")[:16].replace("T", " ")
+    print(f"\n> = your pick.  " + (f"Speeds from {when} UTC; time again with --test." if times else
+                                    "Time them with: ostracker mirror " + eid + " --test"))
+    return 0
+
+
 def _human(n):
     return _files.human(n) if n else "size unknown"
 
@@ -307,6 +468,8 @@ def cmd_explain(args, settings):
                 if weak in _process.WEAK:
                     check = weak.upper() + " only"
                 check += ", signature" if a.signature or (a.checksums and a.signs == "inline") else ", no signature"
+                if not a.digest and not a.checksums and "unverified" in e:
+                    check = f"NOT VERIFIED: {e['name']} publishes no checksum"
                 state = "download" if a.name in need else "have"
                 print(f"    [{state:<8}] {a.name}  ({a.edition}, {a.cpu}, {_human(a.size)}; {check})")
             if not wanted:
@@ -509,6 +672,7 @@ def main(argv=None):
     s.add_argument("--line", action="append", help="follow this release too (repeat; 'newest' = the newest release, moving on by itself;"
                                                           " 'all' = every supported one, new ones too)")
     s.add_argument("--drop-line", action="append", metavar="LINE", help="stop following this release (repeat)")
+    s.add_argument("--yes", action="store_true", help="follow a NOT VERIFIED system (SteamOS) without asking")
     s = sub.add_parser("unfollow", help="stop following an entry (its files stay)")
     s.add_argument("id")
     s = sub.add_parser("keep", help="how many old versions a release line keeps")
@@ -517,6 +681,15 @@ def main(argv=None):
     s = sub.add_parser("frequency", help="how often a rolling build is downloaded")
     s.add_argument("id")
     s.add_argument("how", choices=list(_settings.FREQUENCIES))
+    s = sub.add_parser("mirror", help="where images come from (mirrors)",
+                       description="ostracker mirror mode official|geoip|timezone|region CONTINENT|manual: "
+                       "how mirrors are chosen. ostracker mirror slow MB/s|off: switch servers when a download crawls. "
+                       "ostracker mirror ID: its mirrors by continent, fastest first. "
+                       "ostracker mirror ID HOST|official: your pick (used in manual mode).")
+    s.add_argument("id", nargs="?", metavar="ID|mode")
+    s.add_argument("choice", nargs="?", metavar="HOST|official|MODE|MB/s")
+    s.add_argument("extra", nargs="?", metavar="CONTINENT", help="with mode region: EU, NA, SA, AS, OC or AF")
+    s.add_argument("--test", action="store_true", help="time every mirror of it now")
     s = sub.add_parser("explain", help="what an update would download, without downloading")
     s.add_argument("ids", nargs="*", metavar="ID")
     s.add_argument("--all", action="store_true", help="every channel and edition the entry has")
@@ -546,6 +719,7 @@ def main(argv=None):
     settings = _settings.load_settings()
     handler = {"folder": cmd_folder, "cpu": cmd_cpu, "list": cmd_list, "follow": cmd_follow,
                "unfollow": cmd_unfollow, "keep": cmd_keep, "frequency": cmd_frequency,
+               "mirror": cmd_mirror,
                "explain": cmd_explain, "update": cmd_update, "verify": cmd_verify, "trim": cmd_trim,
                "delete": cmd_delete}[args.command]
     return handler(args, settings)
@@ -568,5 +742,5 @@ def _net_prefer_ipv4():
 
 
 from . import (net as _net, collection as _collection, delete as _delete, download as _download, eol as _eol, files as _files, folders as _folders,  # noqa: E402,F401
-               lists as _lists, lock as _lock, logs as _logs, process as _process, settings as _settings,
+               lists as _lists, lock as _lock, logs as _logs, mirrors as _mirrors, process as _process, settings as _settings,
                tokens as _tokens)

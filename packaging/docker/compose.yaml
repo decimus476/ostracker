@@ -11,4 +11,5 @@ services:
     environment:
       PUID: "1000"                   # your user and group (id -u / id -g)
       PGID: "1000"
+      TZ: "Europe/London"            # your time zone: the time zone mode finds the mirrors near it
       # OSTRACKER_GITHUB_TOKEN: "github_pat_..."   # optional

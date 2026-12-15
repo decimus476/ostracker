@@ -26,6 +26,7 @@ Sources:
     github     a GitHub repository's releases, with GitHub's SHA-256 for each file
     gentoo     Gentoo's latest-iso.txt per CPU type (its weekly builds), a clearsigned .sha256 per image
     redirect   a "latest" link per line, edition and CPU type, whose target names the version (NixOS)
+    fixed      files at addresses that never change (Bazzite): the build date is the version
 """
 import re
 import xml.etree.ElementTree as ET
@@ -169,8 +170,33 @@ def _cpu_of(entry, name, cpu, want):
 
 
 def fetch_mirror(eid, entry, channel, spec, want):
-    found = {}                     # version -> (index, None) for folders, (index, [(url, cpu)]) for files
+    """Versions items with "editions" of their own (CachyOS Handheld: its own folder, its own
+    release dates) are found apart: each edition's newest files come from its own folders, and
+    are added to the release line of the rest."""
+    groups = {}
     for v in spec["versions"]:
+        groups.setdefault(tuple(v.get("editions") or ()), []).append(v)
+    claimed = {ed for g in groups for ed in g}
+    merged = {}
+    for group, items in sorted(groups.items(), key=lambda kv: bool(kv[0])):    # the rest first
+        for r in _mirror_releases(entry, channel, spec, want, items):
+            r.assets = [a for a in r.assets if (a.edition in group if group else a.edition not in claimed)]
+            if not r.assets:
+                continue
+            base = merged.get((r.line, r.channel))
+            if base is None:
+                merged[(r.line, r.channel)] = r
+                continue
+            for a in r.assets:
+                a.version = a.version or r.version
+            base.assets += r.assets
+            base.key += "+" + r.key
+    return list(merged.values())
+
+
+def _mirror_releases(entry, channel, spec, want, items):
+    found = {}                     # version -> (index, None) for folders, (index, [(url, cpu)]) for files
+    for v in items:
         how = v.get("from", "folders")
         if how == "files" and v.get("in"):
             indexes = [v["index"] + n for n in listing(v["index"]) if re.match(v["in"], n)]
@@ -863,13 +889,54 @@ def fetch_gentoo(eid, entry, channel, spec, want):
     return [_model.Release(version, ",".join(sorted(a.name for a in assets)), assets, line=channel, channel=channel)]
 
 
+# --------------------------------------------------------------------------
+# fixed: files whose address never changes, each rebuilt in place (Bazzite)
+#   "files":     ["https://download.bazzite.gg/bazzite-stable-live-{cpu}.iso", ...]
+#   "checksums": "{file}-CHECKSUM"; "signature", "signs": as for mirror
+#   "date":      "{file}.json": a JSON file whose build_date is the build's date; without it,
+#                the checksum file's Last-Modified date. Either way YYYYMMDD is the version.
+# Only the followed editions are looked at (a request or two each).
+# --------------------------------------------------------------------------
+def fetch_fixed(eid, entry, channel, spec, want):
+    assets = []
+    for cpu in want.cpus:
+        src = _src_cpu(entry, cpu)
+        if not src:
+            continue
+        for template in spec["files"]:
+            url = _fill(template, cpu=src)
+            ed = _sorting.edition_of(entry, url.rsplit("/", 1)[1])
+            if ed is None or (want.editions is not None and ed["id"] not in want.editions):
+                continue
+            a = _asset(entry, spec, url, cpu, {"index": "", "version": "", "cpu": src}, None)
+            if spec.get("date"):
+                data = _net.get_json(urllib.parse.urljoin(url, _fill(spec["date"], file=a.name)))
+                m = re.match(r"(\d{4})-(\d\d)-(\d\d)", str(data.get("build_date", "")) if isinstance(data, dict) else "")
+                if not m:
+                    raise SourceError(f"{a.name}: its {spec['date']} gives no build_date")
+                version = "".join(m.groups())
+            else:
+                _, headers = _net.head(a.checksums)
+                if not headers.get("Last-Modified"):
+                    raise SourceError(f"{a.checksums} gives no date")
+                version = parsedate_to_datetime(headers["Last-Modified"]).strftime("%Y%m%d")
+            a.version, a.sig = version, version
+            assets.append(a)
+    if not assets:
+        return []
+    version = max(a.version for a in assets)
+    key = ",".join(sorted(f"{a.name}@{a.version}" for a in assets))
+    return [_model.Release(version, key, assets, line=channel, channel=channel)]
+
+
 FETCHERS = {"mirror": fetch_mirror, "archlinux": fetch_archlinux, "fedora": fetch_fedora,
             "popos": fetch_popos, "alpine": fetch_alpine, "tails": fetch_tails, "libreelec": fetch_libreelec,
-            "dated": fetch_dated, "sourceforge": fetch_sourceforge, "github": fetch_github, "gentoo": fetch_gentoo, "redirect": fetch_redirect}
+            "dated": fetch_dated, "sourceforge": fetch_sourceforge, "github": fetch_github, "gentoo": fetch_gentoo, "redirect": fetch_redirect,
+            "fixed": fetch_fixed}
 
 # What each source's spec must and may hold: {source: (required, optional)}
 SPEC_KEYS = {
-    "mirror": ({"versions", "checksums"}, {"line", "folders", "files", "signature", "signs"}),
+    "mirror": ({"versions"}, {"checksums", "line", "folders", "files", "signature", "signs"}),
     "archlinux": ({"feed", "mirror"}, set()),
     "fedora": ({"feed"}, {"rawhide"}),
     "popos": ({"feed", "versions", "builds"}, set()),
@@ -881,6 +948,7 @@ SPEC_KEYS = {
     "dated": ({"folders", "checksums"}, {"signature", "signs", "files"}),
     "gentoo": ({"pointer"}, set()),
     "redirect": ({"latest", "version", "checksums"}, {"lines"}),
+    "fixed": ({"files", "checksums"}, {"signature", "signs", "date"}),
 }
 
 
@@ -898,10 +966,13 @@ def check_spec(where, spec):
         if not isinstance(spec["versions"], list) or not spec["versions"]:
             raise _lists.ListError(f"{where}: versions is a list of {{index, match}}")
         for v in spec["versions"]:
-            if not isinstance(v, dict) or not {"index", "match"} <= set(v) <= {"index", "match", "from", "in"} \
+            if not isinstance(v, dict) or not {"index", "match"} <= set(v) <= {"index", "match", "from", "in", "editions"} \
                     or v.get("from", "folders") not in ("folders", "files", "links"):
                 raise _lists.ListError(f"{where}: versions is a list of {{index, match}} "
                                        "(and maybe from: folders, files or links)")
+            if "editions" in v and (not isinstance(v["editions"], list) or not v["editions"]
+                                    or not all(isinstance(x, str) for x in v["editions"])):
+                raise _lists.ListError(f"{where}: versions editions is a list of edition ids")
             if "in" in v:
                 if v.get("from") != "files":
                     raise _lists.ListError(f"{where}: versions in goes with from: files")
@@ -927,6 +998,10 @@ def check_spec(where, spec):
         _lists._check_regex(f"{where}: match", spec["match"])
         if re.compile(spec["match"]).groups < 1:
             raise _lists.ListError(f"{where}: match needs a (group) for the version")
+    if spec["source"] == "fixed":
+        if not isinstance(spec["files"], list) or not spec["files"] or \
+                not all(isinstance(f, str) and f.startswith("https://") for f in spec["files"]):
+            raise _lists.ListError(f"{where}: files is a list of https:// links")
     if spec["source"] == "dated":
         for t in spec["folders"]:
             _lists._https(f"{where}: folders", t)

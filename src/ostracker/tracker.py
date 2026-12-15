@@ -42,7 +42,7 @@ import types
 
 MODULES = ("common", "logs", "model", "net", "programs", "appdata", "tokens", "lock", "files",
            "download", "manifest", "delete", "keys", "lists", "sorting", "sources", "eol", "checks", "settings", "folders",
-           "process", "collection", "cli")
+           "mirrors", "process", "collection", "cli")
 
 
 def _owned(module):

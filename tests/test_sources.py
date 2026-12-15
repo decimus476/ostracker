@@ -380,6 +380,42 @@ class Sources(unittest.TestCase):
         with self.assertRaises(T.SourceError):                                # no date: can't tell builds apart
             T.fetch_dated("d", e, "rolling", spec, T.Want(["x86-64"]))
 
+    def test_fixed_files_dated_by_their_json(self):
+        # Bazzite: one address per image, rebuilt in place; build_date in <file>.json is the version
+        f = "/bazzite-stable-live-amd64.iso"
+        self.serve(f, f + "-CHECKSUM", f + ".sig")
+        self.serve(f + ".json", body=b'{"iso": "x", "build_date": "2026-11-25T16:52:56Z"}')
+        spec = {"files": [self.base + "/bazzite-stable-live-{cpu}.iso", self.base + "/bazzite-gnome-stable-live-{cpu}.iso"],
+                "checksums": "{file}-CHECKSUM", "signature": "{file}.sig", "signs": "file", "date": "{file}.json"}
+        e = self.entry(spec, [{"id": "kde", "match": "^bazzite-stable-live"}, {"id": "gnome", "match": "^bazzite-gnome"}])
+        (r,) = T.fetch_fixed("b", e, "stable", spec, T.Want(["x86-64"], None, {"kde"}))   # gnome: not followed, not asked
+        (a,) = r.assets
+        self.assertEqual((r.version, a.name, a.checksums, a.signature, a.signs),
+                         ("20261125", "bazzite-stable-live-amd64.iso", self.base + f + "-CHECKSUM", self.base + f + ".sig", "file"))
+        self.assertFalse(any("gnome" in q for q in self.server.requests))
+        del spec["date"]                                                    # else: the checksum file's date
+        self.server.dates[f + "-CHECKSUM"] = "Mon, 07 Dec 2026 04:12:00 GMT"
+        (r,) = T.fetch_fixed("b", e, "stable", spec, T.Want(["x86-64"], None, {"kde"}))
+        self.assertEqual(r.version, "20261207")
+
+    def test_an_edition_from_folders_of_its_own(self):
+        # CachyOS Handheld: its own folder, built on its own dates, added to the line of the rest
+        for v in ("261122", "261123"):
+            self.serve(f"/desktop/{v}/cachyos-desktop-linux-{v}.iso", f"/desktop/{v}/cachyos-desktop-linux-{v}.iso.sha256")
+        self.serve("/handheld/260628/cachyos-handheld-linux-260628.iso", "/handheld/260628/cachyos-handheld-linux-260628.iso.sha256")
+        spec = {"versions": [{"index": self.base + "/desktop/", "match": r"^(\d{6})/$", "editions": ["desktop"]},
+                             {"index": self.base + "/handheld/", "match": r"^(\d{6})/$", "editions": ["handheld"]}],
+                "folders": ["{index}{version}/"], "checksums": "{file}.sha256"}
+        https = [dict(v, index=v["index"].replace(self.base, "https://x")) for v in spec["versions"]]
+        T.check_spec("cachyos/rolling", dict(spec, source="mirror", versions=https))
+        e = self.entry(spec, [{"id": "desktop", "match": r"desktop.*\.iso$"}, {"id": "handheld", "match": r"handheld.*\.iso$"}])
+        (r,) = self.fetch(e, spec, channel="rolling")
+        self.assertEqual(r.version, "261123")
+        self.assertEqual(self.names(r), [("desktop", "x86-64", "cachyos-desktop-linux-261123.iso", ""),
+                                         ("handheld", "x86-64", "cachyos-handheld-linux-260628.iso", "260628")])
+        with self.assertRaises(T.ListError):
+            T.check_spec("x", dict(spec, source="mirror", versions=[dict(https[0], editions="desktop")]))
+
     def test_fedora_rawhide(self):
         import json
         dl = "https://download.example/pub/fedora/linux/"

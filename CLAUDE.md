@@ -32,10 +32,11 @@ maintainer (a fix there is a separate job in that repository).
 | `src/ostracker/__init__.py` | `__version__`, the one place the version is set (`packaging/release.sh` changes it; `packaging/version.sh` prints it). |
 | `CHANGELOG.md`, `packaging/release.sh`, `packaging/changelog.py`, `.github/workflows/release.yml` | Releases: `packaging/release.sh X.Y.Z` sets `__version__`, stamps the list (`format_list.py --stamp`), turns "## Unreleased" in `CHANGELOG.md` into the version and date (stops if it's empty), runs the tests, commits "Version X.Y.Z" and tags vX.Y.Z, then prints the push command. The pushed tag makes the workflow publish a GitHub release with that section as its notes (don't use GitHub's "Create a new release" button). Patch = fixes; minor = features, list-format or folder changes; major = breaks existing setups. |
 | `src/ostracker/tracker.py` | **The index** of the backend: every name the modules define, reachable as `T.<name>` and always live (reading `T.x` reads the owning module's `x`; setting it, or `mock.patch.object(T, "x")`, sets it there). Owners are found automatically when it loads; two modules defining the same name is an error. Standard library modules are not reachable through it: patch them on the module that uses them (`sys.modules["ostracker.download"].time`). Its docstring lists the modules. |
-| `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`, `popos`, `alpine`, `tails`, `libreelec`, `sourceforge`, `github`, `gentoo`, `redirect`, `dated`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `process` (`plan` and `run`: one entry's update), `collection` (`verify_folder`, `trim_folder`, `entry_folders`), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
-| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror, then verify, trim and delete (also through `T.main`). `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys (detached and clearsigned, the gpg fallback). `test_sources.py`: the mirror fetcher's ways of finding versions and files, the JSON fetchers, `sourceforge`, `github`, `gentoo`, `redirect`, `dated` and Rawhide. `test_health.py`: `scripts/list_health.py` (broken, for review, the weeks count). `test_releases.py`: `packaging/changelog.py`, `version.sh`, and that `CHANGELOG.md` has notes for this version or under Unreleased. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
+| `src/ostracker/<module>.py` | The backend, one area each: `common` (`write_safely`, shared values), `logs`, `model` (`Asset`, `Release`), `net`, `programs` (`child_env`, `find_program`), `appdata` (settings and cache folders, `settings.json` values), `tokens`, `lock`, `files` (archiving, checksum lists, keep count), `download` (`download_part`, progress bars), `manifest` (per entry folder, keyed by release line), `delete`, and OS Tracker's own: `lists` (loading and checking the list), `keys` (reading key files, fingerprints), `sorting` (which edition a file is), `sources` (fetchers: `mirror`, `archlinux`, `fedora`, `popos`, `alpine`, `tails`, `libreelec`, `sourceforge`, `github`, `gentoo`, `redirect`, `dated`, `fixed`), `eol` (end-of-life dates), `checks` (checksum files, signatures), `settings` (`settings.json`), `folders`, `mirrors` (where images are downloaded from: location, nearest, timing, the kept choice), `process` (`plan` and `run`: one entry's update), `collection` (`verify_folder`, `trim_folder`, `entry_folders`), `cli`. They refer to each other as `_module.name`, imported at the end of each file (no half-loaded modules in import cycles). A new module goes in `tracker.MODULES`. |
+| `tests/` | `unittest`, offline, in temporary folders. `_isolate.py` is imported first by every test module (throwaway settings folders); keep that in new test files. `test_update.py`: a whole update against a local stand-in mirror, then verify, trim and delete (also through `T.main`). `test_lists.py`: the list, key files, checksum files, release lines. `test_signatures.py`: sqv and gpg with throwaway keys (detached and clearsigned, the gpg fallback). `test_sources.py`: the mirror fetcher's ways of finding versions and files, the JSON fetchers, `sourceforge`, `github`, `gentoo`, `redirect`, `dated` and Rawhide. `test_mirrors.py`: mirrors.py (list check, location, nearest, the kept choice; downloading from a mirror and the fallback are in `test_update.py`). `test_health.py`: `scripts/list_health.py` (broken, for review, the weeks count). `test_releases.py`: `packaging/changelog.py`, `version.sh`, and that `CHANGELOG.md` has notes for this version or under Unreleased. `test_files.py`, `test_download.py`, `test_data_location.py`: copied parts. |
 | `definitions/` | The list (`os.json`: edit it by hand, then `python3 scripts/format_list.py`, which puts it in the standard layout; a test checks it) and signing keys (`keys/<file>.asc`, named by the entry's `keys.file`). A key file must hold exactly the fingerprints the entry pins (checked when the list loads). |
 | `scripts/list_health.py` | The weekly List health check (`.github/workflows/list-health.yml`, into the "List health" issue): every entry as if every channel, edition and CPU type were followed, checksum files and signatures fetched and checked, no images. Run it locally with `python3 scripts/list_health.py [--only id ...]` (a minute for the whole list). |
+| `scripts/mirror_list.py` | Fills entries' `mirrors` from each project's own mirror list (`SOURCES`: one finder per kind of list): keeps mirrors serving the current image over https at the official size; country and place from the list, else GeoIP on the server's address. Run `python3 scripts/mirror_list.py [id ...]` now and then (a few minutes; it saves after each entry). |
 | `scripts/clean_key.py` | Makes a key file from a downloaded key (armored or binary): only the pinned keys, their names, subkeys and own signatures. Use it for every key added: key servers add third-party signatures gpg 2.2 can't read. |
 | `docs/` | `roadmap.md`, `copied-from-emutracker.md`. |
 
@@ -86,7 +87,9 @@ maintainer (a fix there is a separate job in that repository).
   type, checksum file and signature. `run` checks the signature of the checksum file **before**
   downloading anything, then downloads into `<line>/.ostracker-tmp`, compares the checksum,
   checks a per-file signature if there is one, and moves the file into place. No published
-  checksum = no download.
+  checksum = no download. Afterwards only the checksum files (and their signatures) covering an
+  image delivered in that run are saved beside the images, so a stopped download leaves the
+  old ones in place.
 - **Folders:** `<main folder>/<kind>/<entry>/<line>/`, older versions in
   `<line>/_archive/<version>/` with that version's checksum files and its own `checksums.sha256`.
   Checksum files are saved beside the images; two folders' files with the same name get the
@@ -144,6 +147,32 @@ maintainer (a fix there is a separate job in that repository).
   strongest; `### SHA256SUMS:` style sections say which hash follows, and unknown ones (B2SUMS,
   as long as SHA-512) are skipped. An image named with its folder (`v9.10/<file>`, memtest86+) is
   found by `process._in_a_folder`.
+- **Mirrors** (`mirrors.py`, list key `mirrors`: `official`, `redirect`, `list` of {url, country,
+  at}): only images come from a mirror (`process._download_from`: the official link with the
+  official prefix swapped for the mirror's). Checksum files and signatures always come from the
+  official server. `mirror_mode` (settings): `official` (the default) never uses a mirror
+  unless a download fails or crawls; `geoip` / `timezone` / `region` choose automatically
+  (`choose_mirror`: candidates timed, fastest kept a week in the cache's `mirrors.json`, per
+  entry and place or region); `manual` uses `mirror[eid]` (a name or `official`; none =
+  official). A failed download, or one below `mirror_min_speed` for `SLOW_WINDOW` seconds
+  (`download.SlowDownload`, the .part kept; `any_server` resumes it elsewhere when the checksum
+  is known), tries `failover_bases` (the mode's region, nearest first, and the official server,
+  timed, fastest first); after `SLOW_SWITCHES` slow servers it finishes from the fastest seen
+  with no minimum. The setting is never changed.
+  `measure_speeds` times every mirror for the pickers (`mirror_speeds.json`); `mirror_groups`
+  groups by continent (`continent_of`: a table in mirrors.py), yours first. `find_location(...,
+  online=False)` never makes a request (pages use it). Names in it are prefixed
+  (`_mirror_cache_file`) because tracker's index forbids two modules defining one name.
+- **Unverified** (`"unverified": {page, download, why}`, SteamOS only): its mirror spec may have
+  no `checksums`; `process` downloads without a digest, notes `UNVERIFIED`, records the SHA-256
+  with signature "not verified"; `follow` asks first (`--yes`). Never add it to another entry
+  without the maintainer deciding so.
+- **`fixed`** (Bazzite): files at addresses that never change, rebuilt in place; the version is
+  the `build_date` in `{file}.json` (`"date"`), else the checksum file's Last-Modified. Only
+  followed editions are asked. Bazzite's `.sig` is a cosign signature (ECDSA P-256 over the
+  image's SHA-256), checked by the openssl path like OPNsense's.
+- **A mirror `versions` item with `"editions"`** (CachyOS Handheld): its versions are found apart,
+  and those editions' newest files are added to the line of the rest (`fetch_mirror` groups).
 - **`dated`** (Debian's weekly testing builds) reads folders whose files keep one name from build
   to build; the version is the checksum file's Last-Modified date (HEAD), as YYYYMMDD.
 - **Archiving goes by file:** a file a new update no longer delivers for its edition and CPU type

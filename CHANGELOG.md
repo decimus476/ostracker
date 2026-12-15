@@ -5,6 +5,40 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- **Mirrors.** 26 systems whose projects have official mirrors now list them: Debian, Ubuntu,
+  Linux Mint, LMDE, Fedora, Fedora Silverblue, Arch, Kali, openSUSE Leap and Tumbleweed, Rocky,
+  AlmaLinux, CentOS Stream, EndeavourOS, Qubes, NetBSD, OpenBSD, Gentoo, Alpine, MX Linux,
+  SystemRescue, GParted, Clonezilla, LibreELEC, XCP-ng and OPNsense, with the project's own
+  server or redirect as one of the choices. One setting chooses where images come from:
+  `official` (the default: each project's own address, as before), `region` (the fastest
+  mirror in a region you choose: `ostracker mirror mode region NA`), `geoip` or `timezone` (the
+  fastest mirror near you) or `manual` (your pick per system: `ostracker mirror debian
+  ftp.fau.de`; the official server without one). `ostracker mirror debian` lists its mirrors
+  by continent, fastest first (`--test` measures them now). Checksum files and signatures still
+  come from the official server only. If a download fails or doesn't match, that one file
+  comes from the fastest other server your choice allows. **Slow servers:** with a minimum
+  speed set (`ostracker mirror slow 2`, in MB/s), a download that crawls below it for 30
+  seconds moves to the fastest other server and carries on where it stopped; if none is fast
+  enough after 3 tries, it finishes from the fastest one found. A speed setting never stops a
+  download. Every switch is logged. Docker: the image now includes time zone data, so `TZ`
+  works for the time zone mode.
+- `ostracker follow` no longer chooses releases for you: for a system with end-of-life dates
+  (Ubuntu, Debian, Fedora...) it lists the supported releases and asks which to follow (in a
+  script, name them with `--line`).
+- **SteamOS** (the Steam Deck recovery image) is in the list as the only exception to the
+  checksum rule: Valve publishes no checksum, so it's marked NOT VERIFIED, following it asks
+  first (`--yes` skips the question), and its SHA-256 is recorded at download for `verify`.
+- Fixed: when a download stopped (paused, cancelled or failed), the new release's checksum
+  files still replaced the old ones beside the images you kept, and the old ones went to the
+  archive. Now checksum files are only saved with an image they cover.
+- Docker: `TZ` in compose.yaml and the README (the time zone mode uses it; Unraid sets it).
+- New in the list: **Fedora Silverblue** (its own entry, also still an edition of Fedora),
+  **Bazzite** (its live ISOs, each checked against its signature) and the **CachyOS Handheld
+  Edition** (an edition of CachyOS).
+- `ostracker follow` asks which releases to follow, with Newest as one of the answers (`newest`).
+
 ## 0.5.1 (2026-12-12)
 
 - Newest never goes back to an older release. Before, it could download a whole older release

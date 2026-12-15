@@ -137,6 +137,33 @@ class Download(unittest.TestCase):
         self.download(self.asset("sha256:" + hashlib.sha256(DATA).hexdigest()))
         self.assertEqual(self.server.ranges, [None])
 
+    def test_too_slow_keeps_the_part_for_another_server(self):
+        # below the minimum speed for a whole window: SlowDownload, the .part kept; another
+        # server (another link) carries on from it when the file's checksum is known
+        digest = "sha256:" + hashlib.sha256(DATA).hexdigest()
+        a = self.asset(digest)
+        clock = iter(range(0, 10_000, 40))              # each look at the clock: 40 s later
+        with mock.patch.object(sys.modules["ostracker.download"].time, "monotonic", lambda: next(clock)):
+            with self.assertRaises(T.SlowDownload) as cm:
+                T.download_part(a, self.dir, self.progress, min_speed=10_000_000, window=30)
+        self.assertLess(cm.exception.speed, 10_000_000)
+        part, _ = T._part_paths(self.dir, a)
+        have = part.stat().st_size
+        self.assertTrue(0 < have <= len(DATA))
+        other = T.Asset("os.iso", self.url + "?mirror=2", len(DATA), digest, sig="upload-1")
+        self.server.ranges.clear()
+        part, sha = T.download_part(other, self.dir, self.progress, any_server=True)
+        self.assertEqual(sha, hashlib.sha256(DATA).hexdigest())
+        # carried on, not from zero (here the test file fits in one piece: nothing left to fetch)
+        self.assertEqual(self.server.ranges, [f"bytes={have}-"] if have < len(DATA) else [])
+
+    def test_another_servers_part_needs_a_checksum(self):
+        a = self.asset()                                # no checksum known: can't prove it fits
+        self.half_done(a)
+        other = T.Asset("os.iso", self.url + "?mirror=2", len(DATA), "", sig="upload-1")
+        T.download_part(other, self.dir, self.progress, any_server=True)
+        self.assertEqual(self.server.ranges, [None])                  # started afresh
+
     def test_resumes_where_it_stopped(self):
         asset = self.asset()
         self.half_done(asset)

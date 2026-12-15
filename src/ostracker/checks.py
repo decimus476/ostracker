@@ -182,7 +182,8 @@ def _verify_signify(data, sig, entry, keys_dir=None):
 
 
 def _verify_openssl(data, sig, entry, keys_dir=None):
-    """An RSA signature over SHA-256, base64 (OPNsense's .sig files) or raw, against each of the
+    """An RSA or ECDSA signature over SHA-256, base64 (OPNsense's .sig files, Bazzite's cosign
+    signatures over each image) or raw, against each of the
     entry's pinned public keys: `openssl dgst -sha256 -verify KEY -signature SIG DATA`."""
     if sig is None:
         raise BadSignature("openssl signatures sit in a file of their own; the list says inline")

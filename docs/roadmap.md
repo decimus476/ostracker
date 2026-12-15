@@ -44,6 +44,12 @@ three sections each:
 - **Retire** an entry when its source is gone, archived or taken down. Its files stay; it's no
   longer checked.
 - **Review** quiet and EOL entries once a quarter.
+- **The one exception to the checksum rule: SteamOS** (decided December 15, 2026). Valve
+  publishes no checksum or signature for its Steam Deck recovery images. The entry is marked
+  `unverified` (with Valve's page and download address): a **NOT VERIFIED** tag, a confirmation
+  when you follow it (the web page's dialog, `follow --yes` on the command line), a link on the
+  Follow and Catalogue pages to a window with the official download address, and its SHA-256
+  recorded at download so `verify` catches damage later. No other entry gets this.
 - **Signing keys** are stored in the repository (`definitions/keys/<entry>.asc`), with the
   fingerprint written in the entry. Keys are never fetched from a keyserver at run time; a changed
   key shows up in the List health check and is reviewed by hand.
@@ -99,6 +105,43 @@ closed when everything passes). As in Emu Tracker:
 - **A fresh install follows nothing.**
 - **Download addresses:** the project's official address where it has one, else its official
   mirrors.
+- **Mirrors (decided December 15, 2026; reworked the same day).** Every system whose project
+  has official mirrors lists them (`"mirrors"` in os.json: the official prefix, `redirect` when
+  that address is the project's own redirect or CDN, and per mirror its url, country and `at`
+  coordinates; continents come from the country). The official address is always one of the
+  choices. Only images come from a mirror; checksum files and signatures always come from the
+  official server. **One mode for everything** (`settings.json` `mirror_mode`, Settings page,
+  `ostracker mirror mode`), decided December 15, 2026 after issue #3: `official` is the
+  default (each project's own address, as before); `region` uses the fastest of a chosen
+  continent's mirrors (`mirror_region`; up to 16 timed, the nearest when you're placed);
+  `geoip` (ipinfo.io, else ipapi.co, kept 7 days; the time zone's place if neither answers)
+  and `timezone` (zone.tab; nothing sent) time the 4 nearest and the official server; the
+  fastest is kept 7 days. `manual` uses your pick per system (`settings.json` `mirror`, the
+  Follow page's Mirrors pop-up, `ostracker mirror <id> <name|official>`), and a system without
+  a pick uses the official server; the pop-up's regions come from your time zone (or the
+  chosen region). **Failover:** a failed or mismatching download comes, for that file only,
+  from the fastest server that works among those the mode allows (your region's nearest
+  mirrors and the official server; the official one only if it's the fastest). **Slow
+  servers** (`mirror_min_speed`, MB/s, off by default; `ostracker mirror slow`): a download
+  below it for 30 seconds moves to the fastest other server and resumes there (a .part file
+  carries over between servers only when the file's checksum is known); after 3 other servers
+  it finishes from the fastest one seen, without a minimum. A speed setting never stops a
+  download. The choice stays and every switch is logged. Settings shows your recent download
+  speed (`download_speeds.json`) and advice: well below your connection's speed. **Speeds** for the pickers: every mirror timed for one
+  current file (`mirror_speeds.json`), in the background when the pop-up opens (older than a
+  day) or with Check again / `--test`. Mirror lists are made by `scripts/mirror_list.py` from
+  each project's own list (pages, MirrorManager metalinks, Mirrorbits and MirrorCache lists,
+  Arch's, Alpine's, Gentoo's and EndeavourOS's feeds, SourceForge's mirror choices): a mirror is
+  kept only if it serves the current image over https at the official size. First lists (December 15): 26
+  systems. None for FreeBSD (download.freebsd.org is its own mirror network; the handbook lists no
+  https mirrors besides it), nor for projects without an official mirror list (Manjaro, CachyOS,
+  NixOS, Pop!_OS, Tails, Zorin OS, GhostBSD, OSMC, the Ubuntu flavors, Proxmox, TrueNAS...).
+  Places: from the project's list where it gives them, else GeoIP on the server, else the
+  country (the list's, or the host's country domain) at its main city (zone.tab); a mirror whose
+  country can't be found is left out. SourceForge's mirrors are reached with `?use_mirror=` (a
+  `{path}` url template and a `name`), as SourceForge serves its files only through signed links. Replaced the first
+  version's per-system auto/official/host choice on Settings, its `location` setting
+  (auto/timezone/off/LAT,LON) and its fallback to the official server only.
 
 ## Checks
 
@@ -290,7 +333,20 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       it follows and what a newer one is missing, `list` showing it; the web app's Follow page
       gets its tick box in ostracker-web 0.2.0
 
-### 0.6.0: Newest, the loose ends (from the final review of 0.5.0)
+### 0.6.0: mirrors, release choice (December 15, 2026)
+
+- [x] Mirrors (issue #3): modes official (the default) / region / geoip / timezone / manual,
+      timed and kept a week, failover to the fastest that works, a minimum speed that switches
+      servers when a download crawls (never stops one); `ostracker mirror`; lists for every
+      system with official mirrors
+- [x] SteamOS, the only exception to the checksum rule: NOT VERIFIED, asked before following,
+      SHA-256 recorded at download
+- [x] `ostracker follow` without `--line` asks which releases to follow (none chosen for you;
+      Newest is one of the answers)
+- [x] Fedora Silverblue, Bazzite, CachyOS Handheld Edition in the list (the `fixed` fetcher,
+      mirror versions items with editions of their own)
+
+### Next: Newest, the loose ends (from the final review of 0.5.0; not yet in a version)
 
 - [ ] `explain` says "Newest: nothing ready yet" when the stable source failed (the error is
       above it, but the line misleads): say the check failed instead
@@ -316,16 +372,16 @@ made for a desktop window. The web app's screens, built on it, were approved on 
       lines and files, following, the download queue, Settings
 - [ ] Image, README, Unraid template in `unraid-templates`
 
-### 0.6.0: macOS
+### 0.7.0: macOS
 
 - [ ] Apple's catalog (full installers), restore images (IPSW), the device list
 
-### 0.7.0: Windows and import
+### 0.8.0: Windows and import
 
 - [ ] Version and checksum tracking from Microsoft's pages, languages, `import`
 - [ ] pfSense CE, if it has a download page; elementary OS (a link to its download page)
 
-### 0.8.0: Mobile
+### 0.9.0: Mobile
 
 - [ ] GrapheneOS, LineageOS, /e/OS, CalyxOS, postmarketOS, Ubuntu Touch, for listed devices
 
@@ -343,14 +399,17 @@ Server, openSUSE Aeon.
 
 **To be added** (asked for; each checked against the list rules first):
 
-- [ ] Fedora Silverblue (December 11, 2026): an entry of its own (its own name), from Fedora's
-      own download site like Fedora, with its checksums and Fedora's signing key.
-- [ ] CachyOS Handheld Edition (December 11, 2026): a second edition of the CachyOS entry,
-      from its own folder on CachyOS's mirror (the entry's note already says "later").
-- [ ] Bazzite (December 11, 2026): an entry of its own; check where its official images are
-      published and whether they have checksums or a signature.
-- [ ] SteamOS (December 11, 2026): an entry of its own; Valve publishes a recovery image for
-      the Steam Deck, so check how it's versioned and whether it has a checksum.
+- [x] Fedora Silverblue (December 11, 2026): an entry of its own (its own name), from Fedora's
+      own download site like Fedora, with its checksums and Fedora's signing key. Added December
+      15; it stays an edition of Fedora too, so follow it in one place only.
+- [x] CachyOS Handheld Edition (December 11, 2026): a second edition of the CachyOS entry,
+      from its own folder on CachyOS's mirror. Added December 15: built on its own dates, so
+      its newest files come from its own folder (a mirror versions item with `editions`).
+- [x] Bazzite (December 11, 2026): an entry of its own. Added December 15: its live ISOs
+      from download.bazzite.gg (fixed names, rebuilt in place: the `fixed` fetcher, the build
+      date in each `.json` is the version), a SHA-256 per image and a cosign signature over the
+      image, checked with openssl against cosign.pub from its repository. The older installer
+      ISOs (not live) haven't been rebuilt since October 2025 and are left out.
 
 ### Linux: Distributions
 
@@ -434,17 +493,12 @@ Server, openSUSE Aeon.
 
 - Cloud and VM images, WSL images, container root filesystems, as extras when hoarding.
 - Your own entries, added from a link.
-- A mirror setting per entry.
 - **Tools and Appliances as tabs of their own, with folders of their own** (asked for on
   December 11, 2026, while redesigning the web app's Catalogue and Follow pages): tabs Linux, BSD,
   Tools, Appliances, and `tools/` and `appliances/` beside `linux/` and `bsd/`. This replaces
   "an appliance goes in the tab of the system it's built on" (Tabs and sections). It changes the
   folder layout, so it's a minor version, and existing collections need their tool and appliance
   folders moved once (as Emu Tracker's `upgrade_layout`), for the command line and the web app.
-- **Release tick boxes start unticked** (asked for on December 11, 2026, for the web app's
-  Follow page; see its roadmap): following a system wouldn't pick its releases for you. The
-  command line would match: `ostracker follow ubuntu` without `--line` would list the releases
-  and ask for one, instead of following every current one.
 - **A desktop app, possibly later** (moved out of 0.3.0 on December 10, 2026, for the web app):
   the design above, starting from Emu Tracker's `app/` at the time, and its packaging (deb, rpm,
   Arch, AppImage, Nix, Windows, macOS).

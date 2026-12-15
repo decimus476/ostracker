@@ -301,6 +301,21 @@ class OpenSSL(unittest.TestCase):
         with self.assertRaises(T.BadSignature):
             T.verify_signature(self.sums, sig, self.entry, keys_dir=self.keys)
 
+    def test_cosign_ecdsa_over_the_image(self):
+        # Bazzite's way: cosign sign-blob, an ECDSA P-256 signature over the image itself, base64
+        sec, pub = self.tmp / "cosign.sec", self.keys / "cosign.pub"
+        subprocess.run([OPENSSL, "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(sec)],
+                       check=True, capture_output=True)
+        subprocess.run([OPENSSL, "pkey", "-in", str(sec), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+        image = self.tmp / "bazzite-stable-live-amd64.iso"
+        image.write_bytes(b"iso" * 1000)
+        entry = {"name": "Bazzite", "keys": {"openssl": ["cosign.pub"]}}
+        sig = self.sign("cosign", image)
+        self.assertEqual(T.verify_signature(image, sig, entry, keys_dir=self.keys), "ok")
+        image.write_bytes(b"evil" * 1000)
+        with self.assertRaises(T.BadSignature):
+            T.verify_signature(image, sig, entry, keys_dir=self.keys)
+
     def test_no_openssl(self):
         with mock.patch.object(PROGRAMS, "find_program", lambda n: None):
             self.assertTrue(T.verify_signature(self.sums, self.sign("new"), self.entry,

@@ -499,6 +499,161 @@ class Update(unittest.TestCase):
         self.assertFalse((self.folder / "13" / "_archive").exists())
         self.assertIn("No downloaded files", self.cli("verify", "fedora"))
 
+    def with_mirrors(self):
+        """Two mirrors of /debian-cd/ on the same test server; you are in Frankfurt."""
+        self.entry["mirrors"] = {"official": self.base + "/debian-cd/", "list": [
+            {"url": self.base + "/near/debian-cd/", "country": "DE", "at": [49.6, 11.0]},
+            {"url": self.base + "/next/debian-cd/", "country": "FR", "at": [48.9, 2.3]},
+            {"url": self.base + "/far/debian-cd/", "country": "JP", "at": [35.7, 139.7]}]}
+        self.settings["mirror_mode"] = "timezone"
+        p = mock.patch.object(T, "find_location", lambda settings, fresh=False, online=True: (50.1, 8.7, "test", "DE"))
+        p.start()
+        self.addCleanup(p.stop)
+        for path, data in list(self.server.files.items()):
+            if path.endswith(".iso"):
+                self.server.files["/near" + path] = data
+                self.server.files["/next" + path] = data
+
+    ISO = "/debian-cd/13.7.0/amd64/iso-cd/debian-13.7.0-amd64-netinst.iso"
+
+    def test_images_from_the_fastest_nearby_mirror(self):
+        self.with_mirrors()
+        timed = []
+
+        def probe(url, tries=None):                                      # the mirror answers faster
+            timed.append(url)
+            return 0.1 if "/near/" in url else 0.5
+        with mock.patch.object(T, "MIRROR_CANDIDATES", 1), mock.patch.object(T, "probe_mirror", probe):
+            _, (o,) = self.update()
+        self.assertEqual(len(timed), 2)                                  # the nearest and the official server
+        self.assertEqual(o.failed, [])
+        self.assertIn("/near" + self.ISO, self.server.requests)
+        self.assertNotIn(self.ISO, self.server.requests)
+        self.assertFalse(any(r.startswith("/far") for r in self.server.requests))
+        gets = [r for r in self.server.requests if r.endswith("SHA256SUMS")]
+        self.assertTrue(gets and all(r.startswith("/debian-cd/") for r in gets))   # checksums: official only
+        self.assertEqual(T._read_mirror_cache("mirrors.json")["debian"]["base"], self.base + "/near/debian-cd/")
+
+    def test_failover_to_the_fastest_that_works(self):
+        # your pick has a bad copy: that one download comes from the fastest other server, which
+        # is a mirror here (the official server is slower); your pick stays
+        self.with_mirrors()
+        self.server.files["/near" + self.ISO] = b"x" * len(self.server.files[self.ISO])   # same size, wrong bytes
+        self.settings.update(mirror_mode="manual", mirror={"debian": "127.0.0.1"})
+        self.entry["mirrors"]["list"][0]["url"] = self.base + "/near/debian-cd/"
+        speeds = {"/next/": 0.1, "/far/": 0.05}
+
+        def probe(url, tries=None):
+            return next((t for k, t in speeds.items() if k in url), 0.4)
+        with mock.patch.object(T, "probe_mirror", probe), \
+                mock.patch.object(T, "mirror_base", lambda e, h: self.base + "/near/debian-cd/"):
+            _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertEqual((self.folder / "13" / "debian-13.7.0-amd64-netinst.iso").read_bytes(), image("13.7.0"))
+        self.assertIn("/next" + self.ISO, self.server.requests)          # Europe's fastest, not Japan's
+        self.assertNotIn(self.ISO, self.server.requests)                  # the official server: slower
+        self.assertEqual(self.settings["mirror"], {"debian": "127.0.0.1"})
+
+    def test_official_only_when_fastest(self):
+        self.with_mirrors()
+        self.server.files["/near" + self.ISO] = b"x" * len(self.server.files[self.ISO])
+        self.settings.update(mirror_mode="manual", mirror={"debian": "127.0.0.1"})
+        with mock.patch.object(T, "probe_mirror", lambda url, tries=None: 0.1 if "/debian-cd/13" in url[:40] else 0.5), \
+                mock.patch.object(T, "mirror_base", lambda e, h: self.base + "/near/debian-cd/"):
+            _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn(self.ISO, self.server.requests)
+
+    def test_a_crawling_download_switches_then_settles_for_the_fastest(self):
+        # every server stays below the minimum: after the pick and 3 others, it finishes from
+        # the fastest one seen, without a minimum (a speed setting never stops a download)
+        self.with_mirrors()
+        self.entry["mirrors"]["list"].append({"url": self.base + "/more/debian-cd/", "country": "DE", "at": [52.5, 13.4]})
+        for path, data in list(self.server.files.items()):
+            if path.startswith("/debian-cd/") and path.endswith(".iso"):
+                self.server.files["/more" + path] = data
+        self.settings.update(mirror_mode="manual", mirror={"debian": "127.0.0.1"}, mirror_min_speed=50)
+        speeds = {"/near/": 1000, "/next/": 4000, "/more/": 2000, "/debian-cd/": 3000}
+        real, calls = T.download_part, []
+
+        def download_part(a, line_dir, progress, min_speed=None, window=30, any_server=False):
+            where = next(k for k in speeds if a.url.split("127.0.0.1", 1)[1].split(":", 1)[-1].lstrip("0123456789").startswith(k))
+            calls.append((where, min_speed))
+            if min_speed:
+                raise T.SlowDownload("slow", speeds[where])
+            return real(a, line_dir, progress, any_server=any_server)
+        with mock.patch.object(T, "download_part", download_part), \
+                mock.patch.object(T, "probe_mirror", lambda url, tries=None: 0.1), \
+                mock.patch.object(T, "mirror_base", lambda e, h: self.base + "/near/debian-cd/"):
+            _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertEqual(len(calls), 5)                                   # the pick, 3 others, then the fastest
+        self.assertTrue(all(m for _, m in calls[:4]))
+        self.assertEqual(calls[4], ("/next/", None))                     # 4000 B/s: the fastest seen
+        self.assertEqual((self.folder / "13" / "debian-13.7.0-amd64-netinst.iso").read_bytes(), image("13.7.0"))
+        self.assertEqual(self.settings["mirror"], {"debian": "127.0.0.1"})  # the choice stays
+
+    def test_official_mode_is_the_default(self):
+        self.with_mirrors()
+        self.settings.pop("mirror_mode")
+        with mock.patch.object(T, "probe_mirror", side_effect=AssertionError("timed")):
+            _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn(self.ISO, self.server.requests)
+
+    def test_manual_without_a_pick_is_official(self):
+        self.with_mirrors()
+        self.settings["mirror_mode"] = "manual"
+        with mock.patch.object(T, "probe_mirror", side_effect=AssertionError("timed")):
+            _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn(self.ISO, self.server.requests)
+
+    def test_a_stopped_download_keeps_the_old_checksum_files(self):
+        # the new release's image doesn't arrive (here: a bad copy; the same for pause, cancel or
+        # a dropped server): the line keeps the old image and the checksum files that cover it
+        self.update()
+        old_sums = (self.folder / "13" / "SHA256SUMS").read_bytes()
+        self.publish("13.8.0")
+        self.server.files["/debian-cd/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso"] = b"broken" * 400
+        _, (o,) = self.update()
+        self.assertTrue(o.failed)
+        self.assertEqual(o.archived, [])
+        self.assertEqual((self.folder / "13" / "SHA256SUMS").read_bytes(), old_sums)
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+        rec = T.load_manifest(self.folder)["13"]
+        self.assertEqual(rec["sidecars"]["SHA256SUMS"], "13.7.0")
+        self.assertEqual(self.states(), {"13/debian-13.7.0-amd64-netinst.iso": "ok"})
+        # once it arrives, the new checksum files come with it and the old ones are archived
+        self.publish("13.8.0")
+        _, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn("13/SHA256SUMS", o.archived)
+        self.assertNotEqual((self.folder / "13" / "SHA256SUMS").read_bytes(), old_sums)
+
+    def test_unverified_entry(self):
+        # SteamOS: no checksum published; downloaded only for an entry marked unverified, with a
+        # note, and its SHA-256 recorded so verify catches damage later
+        spec = self.entry["channels"]["stable"]
+        del spec["checksums"], spec["signature"]
+        p, (o,) = self.update()
+        self.assertEqual(o.downloaded, [])
+        self.assertIn("no published checksum", o.failed[0][1])
+        self.entry["unverified"] = {"page": "https://example.org/help", "download": "https://example.org/latest",
+                                    "why": "no checksum"}
+        p, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn("NOT VERIFIED", o.note)
+        rec = T.load_manifest(self.folder)["13"]["files"]["13/debian-13.7.0-amd64-netinst.iso"]
+        self.assertEqual((rec["sha256"], rec["signature"]), (hashlib.sha256(image("13.7.0")).hexdigest(), "not verified"))
+        entries = {"debian": self.entry}
+        with mock.patch.object(sys.modules["ostracker.cli"], "_entries", lambda: entries):
+            self.settings["follow"] = {}
+            self.assertIn("add --yes", self.cli("follow", "debian", "--line", "13"))     # asks first
+            self.assertNotIn("debian", T.load_settings()["follow"])
+            self.assertEqual(self.cli("follow", "debian", "--line", "13", "--yes"), 0)
+            self.assertIn("debian", T.load_settings()["follow"])
+
     def test_follow_command_releases(self):
         # with end-of-life dates: the supported releases there are now, not new ones; --line
         # adds, --drop-line removes, --line all is every supported release, new ones too
@@ -507,7 +662,15 @@ class Update(unittest.TestCase):
         entries = {"debian": self.entry}
         with mock.patch.object(sys.modules["ostracker.cli"], "_entries", lambda: entries):
             self.settings["follow"] = {}
-            self.assertEqual(self.cli("follow", "debian"), 0)
+            # no release chosen: without a terminal it lists them and stops; with one, it asks
+            said = self.cli("follow", "debian")
+            self.assertIn("supported releases: 14, 13. Choose with --line", said)
+            self.assertNotIn("debian", T.load_settings()["follow"])
+            with mock.patch.object(sys, "stdin") as stdin, \
+                    mock.patch("builtins.input", side_effect=["15", "1, 13"]) as asked:
+                stdin.isatty.return_value = True
+                self.assertEqual(T.main(["follow", "debian"]), 0)
+            self.assertEqual(asked.call_count, 2)                # 15 isn't one: asked again
             self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["14", "13"])
             self.settings = T.load_settings()
             self.assertEqual(self.cli("follow", "debian", "--drop-line", "14"), 0)

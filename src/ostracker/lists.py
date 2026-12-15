@@ -33,7 +33,8 @@ CHANNELS = ("stable", "testing", "rolling")
 CPU_TYPES = ("x86-64", "arm64", "riscv64")          # anything else is "other" (hoarding only)
 IMAGE_KINDS = ("installer", "netinst", "dvd", "live", "board")
 
-ENTRY_KEYS = {"name", "kind", "section", "home", "eol", "keys", "cpu", "editions", "channels", "why"}
+ENTRY_KEYS = {"name", "kind", "section", "home", "eol", "keys", "cpu", "editions", "channels", "mirrors",
+              "unverified", "why"}
 EDITION_KEYS = {"id", "name", "kind", "match", "main", "why"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")     # entry and edition ids: also folder names
 
@@ -110,6 +111,15 @@ def validate_entry(eid, e, keys_dir=None):
         if source not in _sources.FETCHERS:
             raise ListError(f"{eid}/{ch}: unknown source {source!r} (known: {sorted(_sources.FETCHERS)})")
         _sources.check_spec(f"{eid}/{ch}", spec)
+        if spec["source"] == "mirror" and "checksums" not in spec and "unverified" not in e:
+            raise ListError(f"{eid}/{ch}: mirror needs checksums (only an entry marked unverified goes without)")
+    _mirrors.check_mirrors(eid, e)
+    if "unverified" in e:
+        u = e["unverified"]
+        if not isinstance(u, dict) or set(u) != {"page", "download", "why"}:
+            raise ListError(f"{eid}: unverified is {{page, download, why}}")
+        _https(f"{eid}: unverified page", u["page"])
+        _https(f"{eid}: unverified download", u["download"])
 
     keys = e.get("keys")
     if isinstance(keys, dict) and len(keys) == 1 and set(keys) <= {"signify", "openssl"}:
@@ -170,4 +180,4 @@ def first_channel(entry):
     return next(ch for ch in ("stable", "rolling", "testing") if ch in entry["channels"])
 
 
-from . import keys as _keys, sources as _sources  # noqa: E402,F401  (used inside functions; imported last)
+from . import keys as _keys, mirrors as _mirrors, sources as _sources  # noqa: E402,F401  (used inside functions; imported last)

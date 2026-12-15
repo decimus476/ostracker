@@ -17,6 +17,7 @@ with every signature checker included (sqv, gpg, signify, openssl).
 | `PUID`, `PGID` | the user and group the files are written as (default 1000:1000; Unraid 99:100) |
 | `OSTRACKER_GITHUB_TOKEN` | optional: only two systems come from GitHub, and 60 checks an hour without a token is usually plenty |
 | `UMASK` | permissions of new files (default 022; Unraid 000) |
+| `TZ` | your time zone (`Europe/London`; Unraid sets it for you). The mirrors near it are used when `ostracker mirror mode timezone` is chosen, and when GeoIP can't find you |
 
 With no command, the container runs `ostracker update`. Anything after the image name is run
 as an OS Tracker command instead: `list`, `follow`, `explain`, `verify`, `trim`... (see the

@@ -18,7 +18,9 @@ The steps for each release line:
  6. A line that has reached end of life has its files moved to its archive.
 Everything that changes the folders runs inside the collection lock.
 """
+import dataclasses
 import shutil
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -53,6 +55,7 @@ class Outcome:
 
 # A file whose only check is one of these, with no signature: said so (OSMC publishes MD5 only).
 # The SHA-256 worked out at download is still recorded, so verify checks it properly later.
+UNVERIFIED = "NOT VERIFIED: the project publishes no checksum (its SHA-256 is recorded now, for verify)"
 WEAK = {"md5": "MD5 only: the project publishes no stronger check", "sha1": "SHA-1 only: the project publishes no stronger check"}
 
 
@@ -260,6 +263,70 @@ def _checked_sums(p, url, sig_url, cache, tmp):
     return cache[url]
 
 
+def _download_from(p, a, base, line_dir, progress, settings=None):
+    """download_part from the chosen server (`base`: a mirror's url, "" = official).
+
+    If that fails (not there yet, a copy that doesn't match the official checksum, a dropped
+    server), or stays below the minimum speed (settings "mirror_min_speed") for a while, this
+    one file carries on from the fastest other server the mode allows (mirrors.failover_bases:
+    the official server only when it's the fastest), resuming where it stopped. After
+    SLOW_SWITCHES servers too slow for the minimum, it finishes from the fastest one seen: a
+    speed setting never stops a download. The choice itself stays; each switch is logged."""
+    settings = settings or {}
+    if not _mirrors.entry_mirrors(p.entry) or not a.url.startswith(p.entry["mirrors"]["official"]):
+        return _timed(a, line_dir, progress)                    # only the official server has it
+    limit = _mirrors.min_speed(settings)
+    tried, slow = [], {}                                        # bases tried; base -> its speed
+
+    def name(b):
+        return _mirrors.base_name(p.entry, b) if b else f"{_mirrors.official_host(p.entry)} (official)"
+    current, last = base, None
+    for _ in range(_mirrors.FAILOVER_CANDIDATES + _mirrors.SLOW_SWITCHES + 2):
+        settle = len(slow) > _mirrors.SLOW_SWITCHES or (current in slow)
+        url = _mirrors.mirror_url(p.entry, current, a.url) if current else a.url
+        try:
+            return _timed(dataclasses.replace(a, url=url) if url != a.url else a, line_dir, progress,
+                          min_speed=None if settle else limit, any_server=True)
+        except _download.SlowDownload as e:
+            slow[current] = e.speed
+            why = f"{_files.human(e.speed)}/s, below the minimum of {_files.human(limit)}/s"
+        except Exception as e:
+            last = e
+            why = str(e)
+        tried.append(current)
+        _logs.LOG.warning(f"{p.eid}: {a.name} from {name(current)}: {why}")
+        choices = [] if len(slow) > _mirrors.SLOW_SWITCHES else \
+            _mirrors.failover_bases(p.eid, p.entry, settings, a.url, tried)
+        if choices:
+            nxt = choices[0]
+        elif slow:                         # nothing faster left: finish from the fastest seen
+            nxt = max(slow, key=slow.get)
+        else:
+            raise last
+        print(f"  {a.name}: {name(current)}: {why}: switching to {name(nxt)} for this download", flush=True)
+        _logs.LOG.warning(f"{p.eid}: {a.name}: switched to {name(nxt)} for this download")
+        current = nxt
+    raise last or RuntimeError("no server could deliver it")
+
+
+def _timed(a, line_dir, progress, **kw):
+    """download_part, noting how fast it went (for the Settings page's "your downloads")."""
+    start, before = time.monotonic(), _part_size(a, line_dir)
+    result = _download.download_part(a, line_dir, progress, **kw)
+    got = result[0].stat().st_size - before
+    spent = time.monotonic() - start
+    if got > 20_000_000 and spent > 0:
+        _mirrors.record_download_speed(got / spent)
+    return result
+
+
+def _part_size(a, line_dir):
+    try:
+        return _download._part_paths(line_dir, a)[0].stat().st_size
+    except OSError:
+        return 0
+
+
 def run(p, settings, root, progress_cls=None, dry_run=False, today=None):
     """Fetch what the plan wants. Returns [Outcome], one per release line touched."""
     progress_cls = progress_cls or _download.Progress
@@ -303,7 +370,7 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                 if a.checksums:
                     sums, _status, _path, _sig = _checked_sums(p, a.checksums, sums_signature(a), cache, tmp)
                     a.digest = a.digest or sums.get(a.published or a.name, "") or _in_a_folder(a, sums) or _per_file_hash(a, sums)
-                if not a.digest:
+                if not a.digest and "unverified" not in p.entry:
                     raise RuntimeError("no published checksum for it")
                 ready.append(a)
             except Exception as e:
@@ -313,10 +380,13 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
             out.failed += [(a.name, problem) for a in ready]
             return out
         delivered = {}                       # (edition, cpu) -> the file delivered for it
+        base = _mirrors.choose_mirror(p.eid, p.entry, settings, [a.url for a in ready]) if ready else ""
+        if base:
+            print(f"  {p.entry['name']}: downloading from {_mirrors.base_name(p.entry, base)}", flush=True)
         with progress_cls([a.size or 0 for a in ready]) as progress:
             for a in ready:
                 try:
-                    part, sha = _download.download_part(a, line_dir, progress)
+                    part, sha = _download_from(p, a, base, line_dir, progress, settings)
                     status = "none"
                     if a.checksums:
                         status = cache[a.checksums][1]
@@ -350,7 +420,9 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
                     part.replace(dest)
                     state["files"][rp_of(release, a)] = {
                         "key": release.key, "version": a.version or release.version, "sig": a.sig, "sha256": sha,
-                        "edition": a.edition, "cpu": a.cpu, "signature": status}
+                        "edition": a.edition, "cpu": a.cpu, "signature": status if a.digest else "not verified"}
+                    if not a.digest and UNVERIFIED not in out.note:
+                        out.note = "; ".join(filter(None, [out.note, UNVERIFIED]))
                     weak = a.digest.split(":", 1)[0]
                     if weak in WEAK and status in ("none", "") and WEAK[weak] not in out.note:
                         out.note = "; ".join(filter(None, [out.note, WEAK[weak]]))
@@ -371,6 +443,11 @@ def _run_release(p, settings, release, wanted, progress_cls, dry_run, today):
         # the archive with its version when nothing on disk needs it any more, or when this
         # release's file of the same name is about to replace it.
         names = sidecar_names(release)
+        # Only those covering an image delivered now: when downloads stop (paused, cancelled,
+        # failed), the images on disk are still the old ones, and so are their checksum files.
+        got = {n for n, _ in out.downloaded}
+        used = {a.checksums for a in release.assets if a.name in got and a.checksums}
+        cache = {url: v for url, v in cache.items() if url in used}
         incoming = {names[url] for url in cache}
         incoming |= {names[a.signature] for a in release.assets
                      if a.signs == "checksums" and a.checksums in cache and a.signature in names}
@@ -435,4 +512,4 @@ def _retire_line(p, settings, line, dry_run):
 
 from . import (checks as _checks, download as _download, eol as _eol, files as _files,  # noqa: E402,F401
                folders as _folders, lists as _lists, lock as _lock, logs as _logs, manifest as _manifest,
-               net as _net, settings as _settings, sources as _sources)
+               mirrors as _mirrors, net as _net, settings as _settings, sources as _sources)

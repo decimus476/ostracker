@@ -10,7 +10,12 @@
                                                  own, or a whole entry's (its lines without one)
      "keep_default": 0,                          ... for lines without either (null = keep all)
      "keep_ended": true,                         a line past its end of life keeps its last files
-     "frequency": {"archlinux": "monthly"}}      rolling builds: every / weekly / monthly / quarterly
+     "frequency": {"archlinux": "monthly"},      rolling builds: every / weekly / monthly / quarterly
+     "mirror_mode": "official",                  how mirrors are chosen (mirrors.py): official (the
+                                                 default), geoip / timezone (nearby), region, manual
+     "mirror_region": "NA",                      region mode's continent (EU, NA, SA, AS, OC, AF)
+     "mirror_min_speed": 2,                      MB/s: slower downloads switch servers (null = off)
+     "mirror": {"debian": "ftp.fau.de"}}         manual: your pick per entry (a mirror's name, or official)
 
 A fresh install follows nothing. "lines": null follows every supported line, or a list of lines;
 the word "newest" in the list follows the newest ready release too (process.pick_newest).
@@ -23,7 +28,8 @@ import copy
 import json
 
 DEFAULTS = {"root": None, "folders": {}, "cpu": ["x86-64"], "follow": {}, "keep": {}, "keep_default": None,
-            "keep_ended": True, "frequency": {}}
+            "keep_ended": True, "frequency": {},
+            "mirror": {}, "mirror_mode": "official", "mirror_region": "", "mirror_min_speed": None}
 NEW_KEEP_DEFAULT = 0                 # keep_default of a fresh install (see above)
 FREQUENCIES = {"every": 0, "weekly": 7, "monthly": 30, "quarterly": 91}
 DEFAULT_FREQUENCY = "monthly"

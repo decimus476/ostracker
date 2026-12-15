@@ -12,7 +12,7 @@ FROM docker.io/library/python:3.12-slim
 # The signature checkers: sqv (gpg for the old formats sqv refuses), signify for OpenBSD,
 # openssl for OPNsense; ca-certificates for HTTPS
 RUN apt-get update \
- && apt-get install -y --no-install-recommends sqv gpg signify-openbsd openssl ca-certificates \
+ && apt-get install -y --no-install-recommends sqv gpg signify-openbsd openssl ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

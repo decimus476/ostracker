@@ -299,6 +299,14 @@ class DownloadInterrupted(RuntimeError):
     carries on from where this one stopped."""
 
 
+class SlowDownload(DownloadInterrupted):
+    """The download stayed below the minimum speed for a whole window (min_speed). The .part
+    file is kept, so another server can carry on from there. `speed`: bytes a second."""
+    def __init__(self, message, speed):
+        super().__init__(message)
+        self.speed = speed
+
+
 DOWNLOAD_ATTEMPTS = 3        # connection drops survived (by resuming) within one run
 
 
@@ -332,7 +340,7 @@ def _validator(headers):
     return (headers.get("Last-Modified") or "").strip()
 
 
-def download_part(asset, dest_dir, progress):
+def download_part(asset, dest_dir, progress, min_speed=None, window=30, any_server=False):
     """Download one asset to '<name>.part', verify it, and return (part path, SHA-256).
     The caller moves the file into place.
 
@@ -349,7 +357,12 @@ def download_part(asset, dest_dir, progress):
     sent (Content-Length; the host's announced size when it sent none),
     and the checksum when one is known (asset.digest: from the project's checksum file or the
     host). A failed check deletes the .part file and raises. Signatures are checked by the
-    caller, on the checksum file itself."""
+    caller, on the checksum file itself.
+
+    min_speed (bytes a second): a download slower than that over a whole `window` of seconds
+    stops with SlowDownload, keeping the .part file. any_server: a .part file from another
+    server (a mirror) may be carried on here; only when the file's checksum is known, as that
+    check at the end is what proves the pieces belong together."""
     dest_dir.mkdir(parents=True, exist_ok=True)
     part, meta = _part_paths(dest_dir, asset)
     ident = {"url": asset.url, "sig": asset.sig, "size": asset.size}
@@ -367,6 +380,9 @@ def download_part(asset, dest_dir, progress):
             saved = json.loads(meta.read_text())
             validator = saved.get("validator") or ""
             same = {k: saved.get(k) for k in ident} == ident and bool(asset.sig or validator)
+            if not same and any_server and expected and saved.get("size") == asset.size \
+                    and saved.get("sig") == asset.sig:
+                same, validator = True, ""      # another server's ETag means nothing here
         except (OSError, ValueError, AttributeError):
             same = False
         if not same:
@@ -412,7 +428,18 @@ def download_part(asset, dest_dir, progress):
                     meta.write_text(json.dumps(dict(ident, validator=validator)))
                     with open(part, "ab" if resumed else "wb") as f:
                         first = True
+                        span_start, span_bytes = time.monotonic(), 0
                         while chunk := r.read(1024 * 256):
+                            if min_speed:
+                                span_bytes += len(chunk)
+                                spent = time.monotonic() - span_start
+                                if spent >= window:
+                                    speed = span_bytes / spent
+                                    if speed < min_speed:
+                                        f.write(chunk)
+                                        progress.update(key, len(chunk))
+                                        raise SlowDownload(f"{_files.human(speed)}/s, below the minimum", speed)
+                                    span_start, span_bytes = time.monotonic(), 0
                             if first:
                                 first = False
                                 if not resumed and looks_like_web_page(asset.name, ctype, chunk):
