@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.6.1 (2026-12-15)
 
 - Mirrors: pausing, cancelling or removing a download in the web app stops it at once, instead
   of starting it again on another server.
