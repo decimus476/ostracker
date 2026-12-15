@@ -5,7 +5,7 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
-## Unreleased
+## 0.6.0 (2026-12-15)
 
 - **Mirrors.** 26 systems whose projects have official mirrors now list them: Debian, Ubuntu,
   Linux Mint, LMDE, Fedora, Fedora Silverblue, Arch, Kali, openSUSE Leap and Tumbleweed, Rocky,
