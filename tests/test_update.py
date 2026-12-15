@@ -671,6 +671,16 @@ class Update(unittest.TestCase):
                 stdin.isatty.return_value = True
                 self.assertEqual(T.main(["follow", "debian"]), 0)
             self.assertEqual(asked.call_count, 2)                # 15 isn't one: asked again
+            self.settings = T.load_settings()
+            del self.settings["follow"]["debian"]
+            T.save_settings(self.settings)
+            with mock.patch.object(sys, "stdin") as stdin, mock.patch("builtins.input", return_value="newest, 13"):
+                stdin.isatty.return_value = True
+                self.assertEqual(T.main(["follow", "debian"]), 0)
+            self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["newest", "13"])
+            s = T.load_settings()
+            s["follow"]["debian"]["lines"] = ["14", "13"]                # back to the answer above
+            T.save_settings(s)
             self.assertEqual(T.load_settings()["follow"]["debian"]["lines"], ["14", "13"])
             self.settings = T.load_settings()
             self.assertEqual(self.cli("follow", "debian", "--drop-line", "14"), 0)

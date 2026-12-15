@@ -231,14 +231,15 @@ def _ask_lines(e, supported):
         sys.exit(f"Couldn't look up {e['name']}'s releases. Name the ones to follow with --line.")
     if not sys.stdin.isatty():
         sys.exit(f"{e['name']}'s supported releases: {', '.join(supported)}. Choose with --line "
-                 f"(repeat for more; --line all = every supported one, new ones too).")
+                 f"(repeat for more; --line newest = the newest, moving on by itself; "
+                 f"--line all = every supported one, new ones too).")
     print(f"{e['name']}'s supported releases:")
     for i, ln in enumerate(supported, 1):
         print(f"  {i}) {ln}")
     while True:
         try:
-            answer = input("Follow which? Numbers or names, separated by spaces or commas "
-                           "('all' = every supported one, new ones too): ").strip()
+            answer = input("Follow which? Numbers or names, separated by spaces or commas ('newest' = the "
+                           "newest, moving on by itself; 'all' = every supported one, new ones too): ").strip()
         except EOFError:
             answer = ""
         if not answer:
@@ -248,7 +249,9 @@ def _ask_lines(e, supported):
             return None
         chosen = []
         for w in words:
-            if w.isdigit() and 1 <= int(w) <= len(supported):
+            if w.lower() == _process.NEWEST:
+                chosen.append(_process.NEWEST)
+            elif w.isdigit() and 1 <= int(w) <= len(supported):
                 chosen.append(supported[int(w) - 1])
             elif w in supported:
                 chosen.append(w)

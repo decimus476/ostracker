@@ -220,7 +220,7 @@ def your_continent(settings, online=False):
     if mirror_mode(settings) == "region":
         return mirror_region(settings)
     place = find_location(settings, online=online)
-    if place and not place[3]:                # a place without a country (saved by 0.5.0's first build)
+    if place and not place[3]:                # a place saved without a country (by a development build)
         place = timezone_place()
     return continent_of(place[3]) if place else ""
 
