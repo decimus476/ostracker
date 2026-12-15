@@ -5,6 +5,7 @@
 import os
 import re
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -147,22 +148,58 @@ def archived_versions(arch):
     return sorted(folders, key=lambda p: p.lstat().st_mtime, reverse=True)
 
 
-def prune_archive(arch, keep=None, dry_run=False):
+def prune_archive(arch, keep=None, dry_run=False, stuck=None):
     """Keep only the newest `keep` versions in an _archive folder (None = keep them all: a
     release line without a keep count keeps everything; 0 = keep none). Returns
-    [(version, bytes)] removed (with dry_run: that would be)."""
+    [(version, bytes)] removed (with dry_run: that would be).
+    A version that can't be removed (something else has a file in it open, or put one there:
+    on network and Unraid shares an open file that's deleted leaves a hidden .nfs* or
+    .fuse_hidden* file behind) is left for the next run, not an error: it's added to `stuck`
+    as (version, message) when a list is given, and logged."""
     if keep is None:
         return []
     old = archived_versions(arch)[keep:]
     gone = [(p.name, path_size(p)) for p in old]
     if dry_run:
         return gone
-    for p in old:
-        _remove(p)
+    removed = []
+    for p, item in zip(old, gone):
+        problem = _remove_folder(p)
+        if problem:
+            _logs.LOG.warning(f"could not remove archived version {p}: {problem}")
+            if stuck is not None:
+                stuck.append((p.name, problem))
+            continue
+        removed.append(item)
         _logs.LOG.info(f"removed archived version {p} (keeping the last {keep})")
-    if arch.is_dir() and not any(arch.iterdir()):
-        arch.rmdir()
-    return gone
+    try:
+        if arch.is_dir() and not any(arch.iterdir()):
+            arch.rmdir()
+    except OSError:
+        pass                                 # an empty _archive folder left behind is harmless
+    return removed
+
+
+def _remove_folder(path, tries=3, pause=1.0):
+    """Delete a folder and everything in it, trying again after a pause (a share can take a
+    moment to let go of a file just closed). Returns None, or what stopped it, with the
+    names still in the folder."""
+    for i in range(tries):
+        try:
+            _remove(path)
+            return None
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            error = e
+            if i + 1 < tries:
+                time.sleep(pause)
+    try:
+        left = sorted(n.name for n in path.iterdir())
+    except OSError:
+        left = []
+    shown = ", ".join(left[:5]) + (", ..." if len(left) > 5 else "")
+    return f"{error.strerror or error}" + (f" (still in it: {shown})" if left else "")
 
 
 from . import common as _common, download as _download, logs as _logs  # noqa: E402,F401  (used inside functions; imported last)

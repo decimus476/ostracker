@@ -5,6 +5,13 @@ What's new in each version of OS Tracker. Each release on GitHub carries its sec
 New changes go under "Unreleased"; `packaging/release.sh` turns that heading into the version
 and date.
 
+## Unreleased
+
+- Fixed: an update could fail with "Directory not empty" while removing an old version over the
+  keep count (on a network or Unraid share, a file someone had open in it leaves a hidden file
+  behind). The new download was then not recorded, so the next run fetched it again. Now that old
+  version is left for the next run, the update says so in its notes, and the download counts.
+
 ## 0.6.1 (2026-12-15)
 
 - Mirrors: pausing, cancelling or removing a download in the web app stops it at once, instead

@@ -513,11 +513,19 @@ def _apply_keep(p, settings, line, out, ended=False):
         if _files.archived_versions(arch) and not ended:
             out.note = (out.note + "; " if out.note else "") + "no keep count set (keeping every old version)"
         return
-    gone = _files.prune_archive(arch, keep)
+    stuck = []
+    try:
+        gone = _files.prune_archive(arch, keep, stuck=stuck)
+    except OSError as e:                     # the download itself worked: never fail it for this
+        _logs.LOG.warning(f"{p.eid}: applying the keep count to {arch} failed: {e}")
+        gone, stuck = [], [("old versions", str(e))]
     if gone:
         out.note = ((out.note + "; " if out.note else "")
                     + f"removed old version(s) {', '.join(v for v, _ in gone)} "
                     + (f"(keeping the last {keep})" if keep else "(keeping no old versions)"))
+    for version, problem in stuck:
+        out.note = ((out.note + "; " if out.note else "")
+                    + f"couldn't remove old version {version} ({problem}): trying again next run")
 
 
 def _retire_line(p, settings, line, dry_run):

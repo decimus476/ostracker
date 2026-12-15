@@ -274,6 +274,29 @@ class Update(unittest.TestCase):
         self.update()
         self.assertFalse((self.folder / "13" / "_archive").exists())
 
+    def test_old_version_that_wont_go(self):
+        # An archived version whose folder won't empty (a file open over a share leaves a hidden
+        # .nfs* / .fuse_hidden* file: "Directory not empty") is left for the next run, and the new
+        # download is still recorded
+        self.settings["keep"]["debian/13"] = 0
+        self.update()
+        self.publish("13.8.0")
+        real_rmtree = shutil.rmtree
+
+        def busy(path, *a, **kw):
+            if "_archive" in str(path):
+                raise OSError(39, "Directory not empty", str(path))
+            return real_rmtree(path, *a, **kw)
+        with mock.patch.object(sys.modules["ostracker.files"].shutil, "rmtree", busy), \
+                mock.patch.object(sys.modules["ostracker.files"].time, "sleep"):
+            p, (o,) = self.update()
+        self.assertEqual(o.failed, [])
+        self.assertIn("couldn't remove old version 13.7.0 (Directory not empty", o.note)
+        self.assertEqual(T.load_manifest(self.folder)["13"]["version"], "13.8.0")
+        self.assertTrue((self.folder / "13" / "_archive" / "13.7.0").is_dir())
+        self.update()                        # the next run removes it
+        self.assertFalse((self.folder / "13" / "_archive").exists())
+
     def test_wrong_checksum(self):
         self.server.files.clear()
         self.publish("13.7.0", sums="0" * 64 + "  debian-13.7.0-amd64-netinst.iso\n")

@@ -95,8 +95,11 @@ def trim_folder(eid, folder, settings, dry_run=False):
     out = []
     for line, arch, ended in _lines(eid, folder):
         keep = _settings.keep_count(settings, eid, line, ended)
-        for version, size in _files.prune_archive(arch, keep, dry_run):
+        stuck = []
+        for version, size in _files.prune_archive(arch, keep, dry_run, stuck=stuck):
             out.append((line, version, size))
+        for version, problem in stuck:
+            print(f"{eid} {line}: couldn't remove {version}: {problem}", flush=True)
     return out
 
 
