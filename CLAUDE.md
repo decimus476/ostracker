@@ -17,7 +17,7 @@ publishes its images; the roadmap's 0.1 section says what's left.
 ## Relation to Emu Tracker
 
 OS Tracker started from a copy of Emu Tracker 1.9.1's general-purpose code (`decimus476/emutracker`,
-on this machine at `/work/emutracker`). **Never change Emu Tracker from here.** Read it for ideas and
+on this machine at `/work/github/emutracker`). **Never change Emu Tracker from here.** Read it for ideas and
 for code to copy; `docs/copied-from-emutracker.md` records each copied file and what changed. When
 you copy more, add it there; when a copied file gets a fix Emu Tracker would want, say so to the
 maintainer (a fix there is a separate job in that repository).
